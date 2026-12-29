@@ -66,7 +66,7 @@ internal sealed class BulkConnection : IDisposable
     /// <summary>Sends one table, in 64-byte parts like the Logitech profiler.</summary>
     internal void WriteTable(byte[] table)
     {
-        if (table.Length is not (ResponseTable.RotaryLength or ResponseTable.TwistLength or ResponseTable.StickLength)) throw new ArgumentException("The table has the wrong length.", nameof(table));
+        if (table.Length is not (ResponseTable.RotaryLength or ResponseTable.LeverLength or ResponseTable.TwistLength or ResponseTable.StickLength)) throw new ArgumentException("The table has the wrong length.", nameof(table));
         foreach (var packet in table.Chunk(PacketLength))
         {
             if (!WinUsb_WritePipe(_usb, TablePipe, packet, PacketLength, out var written, 0)) throw new Win32Exception();

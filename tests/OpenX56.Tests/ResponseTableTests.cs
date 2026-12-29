@@ -151,6 +151,62 @@ public class ResponseTableTests
         Assert.NotNull(ResponseTable.FindProblem(Throttle("X"), StickDefault)); // A lever.
     }
 
+    // Profile J, as the levers had originally.
+    private static readonly AxisConfiguration LeverDefault = new(1000, 1000, 0, 500, 1, 0);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(199)]
+    public void Lever_matches_the_profilers_tables_within_2_of_1023(int deadband)
+    {
+        using var stream = typeof(ResponseTableTests).Assembly.GetManifestResourceStream("throttle-lever-tables.txt")!;
+        var lines = new StreamReader(stream).ReadToEnd().Split('\n', StringSplitOptions.TrimEntries).ToList();
+        var recorded = lines[lines.IndexOf($"deadband={deadband}") + 1].Split(',').Select(int.Parse).ToArray();
+
+        var built = BuildStick(Throttle("X"), LeverDefault with { Deadband = deadband });
+        Assert.Equal((1024, 1024), (recorded.Length, built.Length));
+        Assert.All(recorded.Zip(built), pair => Assert.InRange(pair.First - pair.Second, -2, 2));
+        Assert.InRange(built.Count(v => v == 0) - recorded.Count(v => v == 0), 0, 1); // The flat part ends in the same place.
+    }
+
+    [Fact]
+    public void Lever_deadband_is_at_the_start_and_the_line_never_goes_backwards()
+    {
+        for (var deadband = 0; deadband <= ResponseTable.MaximumDeadband; deadband++)
+        {
+            var table = BuildStick(Throttle("Y"), LeverDefault with { Deadband = deadband });
+            Assert.Equal((0, 1023), (table[0], table[1023]));
+            Assert.All(table.Zip(table.Skip(1)), pair => Assert.True(pair.First <= pair.Second));
+            Assert.InRange(table.Count(v => v == 0), 1023 * deadband / 1000 + 1, 1023 * deadband / 1000 + 3);
+        }
+        Assert.Equal(Enumerable.Range(0, 1024), BuildStick(Throttle("X"), LeverDefault));
+    }
+
+    [Theory]
+    [InlineData("X", "30")]
+    [InlineData("Y", "31")]
+    public void Lever_plan_matches_what_the_profiler_sent(string name, string id)
+    {
+        // Recorded for X. Y differs only in its ID.
+        var plan = AxisChange.Build(Throttle(name), LeverDefault with { Deadband = 199 });
+        Assert.Equal(Convert.FromHexString($"0b0300{id}"), plan.Start.Bytes.Take(4));
+        Assert.Equal(2048, plan.Table.Length);
+        Assert.Equal(Convert.FromHexString($"0b0400{id}"), plan.End.Bytes.Take(4));
+        Assert.Equal(Convert.FromHexString($"0b0100{id}000100{id}03e803e800c701f401000000"), plan.Settings.Bytes.Take(20));
+        Assert.Equal([0x01, 0x01], plan.Finish.Bytes.Take(2));
+    }
+
+    [Fact]
+    public void Lever_refuses_settings_we_have_no_recording_for()
+    {
+        var lever = Throttle("X");
+        Assert.Null(ResponseTable.FindProblem(lever, LeverDefault));
+        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { Profile = 0 }));
+        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { HallZero = 1 }));
+        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { Curvature = 586 }));
+        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { Deadband = 901 }));
+    }
+
     [Theory]
     [InlineData("Z")]
     [InlineData("Rz")]

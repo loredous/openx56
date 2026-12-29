@@ -166,7 +166,7 @@ internal static class ConfigCommand
             Output.PrintBytes(table);
             return;
         }
-        // The stick's tables are too long to print, so show evenly spaced positions.
+        // The two-byte tables are too long to print, so show evenly spaced positions.
         var entries = table.Length / 2;
         Console.WriteLine("  Physical  Reported");
         for (var i = 0; i <= 16; i++)

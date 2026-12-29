@@ -93,7 +93,7 @@ documented settings.
     dotnet run --project src/OpenX56.Cli -- config --device throttle --axis Dial --set xsat=1000,ysat=1000,deadband=100,curvature=500,profile=S,center=0 --dry-run
 
 This prints everything that would change an axis, and sends nothing. So far only the deadband can be changed, and only on
-the throttle's four rotaries (`Z`, `Rz`, `Slider` and `Dial`) and the stick's `X`, `Y` and `Rz` (twist). `--set` needs all six values because the
+the throttle's levers (`X` and `Y`) and four rotaries (`Z`, `Rz`, `Slider` and `Dial`), and the stick's `X`, `Y` and `Rz` (twist). `--set` needs all six values because the
 change replaces them all, including the stored center.
 
 - The settings message has the same layout as the reply to a request, apart from its command byte. That was checked against
@@ -175,7 +175,32 @@ twisting from end to end was in the table just sent, and many weren't in the oth
 
 The stick's tables are assumed to survive unplugging, as the rotary's table, the stored settings and the colors do. This wasn't tested separately.
 
-Not known: the table size for the throttle's levers, and what an axis does with part of a table. If sending fails partway, OpenX56 says so even if the stored settings look right.
+A fourth recording, of the throttle's left lever (`X`), used curvature 500, profile J and deadbands of 199 and 0:
+
+- Its table has 1024 two-byte entries (32 writes, about 0.1 seconds), matching the axis's 10 bits.
+- **With profile J, the deadband is at the start of the travel,** not in the middle: with 199, the first 204 positions all report 0.
+- The rest is a straight line to the end. OpenX56's own tables are within 2 of 1023 positions of both recorded ones.
+- Both levers reported almost the same positions throughout, even while only the left one had a deadband, because they were probably
+  locked together (see below).
+
+OpenX56 can change the deadband of both levers, at curvature 500 and profile J.
+
+**Confirmed on one throttle (revision 0015), for both levers:** each got a deadband of 150, then 0, while both were moving separately. Every
+position the changed lever reported was in the table just sent, and the other lever kept its own table. Each change took about 1.6 seconds,
+and all nine axes had their original stored settings afterwards.
+
+**Locking the levers together makes the left lever's table apply to both.** Tested on the same throttle, with a deadband of 150 on one lever
+and 0 on the other:
+
+| Deadband on | Levers separate | Levers locked |
+|---|---|---|
+| Left | Only the left lever has it | Both have it |
+| Right | Only the right lever has it | Neither has it |
+
+While locked, both levers report the same position, within 5 of 1023. The right lever's deadband works again once they're unlocked.
+So to use a deadband with the levers locked, set it on the left lever.
+
+Not known: what an axis does with part of a table. If sending fails partway, OpenX56 says so even if the stored settings look right.
 
 ## If the X56 is missing from Game Controllers
 
