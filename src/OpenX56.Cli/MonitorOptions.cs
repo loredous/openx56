@@ -8,6 +8,15 @@ public enum MonitorMode { Live, Events, Raw }
 
 public sealed record MonitorOptions(MonitorMode Mode, X56Unit? Unit, TimeSpan? Duration)
 {
+    internal const string DeviceError = "--device needs 'stick' or 'throttle'.";
+
+    internal static X56Unit? ParseUnit(string? text) => text?.ToLowerInvariant() switch
+    {
+        "stick" => X56Unit.Stick,
+        "throttle" => X56Unit.Throttle,
+        _ => null,
+    };
+
     public static bool TryParse(string[] args, [NotNullWhen(true)] out MonitorOptions? options, [NotNullWhen(false)] out string? error)
     {
         MonitorMode? mode = null;
@@ -25,13 +34,8 @@ public sealed record MonitorOptions(MonitorMode Mode, X56Unit? Unit, TimeSpan? D
                     mode = args[i] == "--raw" ? MonitorMode.Raw : MonitorMode.Events;
                     break;
                 case "--device":
-                    unit = (++i < args.Length ? args[i].ToLowerInvariant() : null) switch
-                    {
-                        "stick" => X56Unit.Stick,
-                        "throttle" => X56Unit.Throttle,
-                        _ => null,
-                    };
-                    if (unit is null) { error = "--device needs 'stick' or 'throttle'."; return false; }
+                    unit = ParseUnit(++i < args.Length ? args[i] : null);
+                    if (unit is null) { error = DeviceError; return false; }
                     break;
                 case "--seconds":
                     if (++i >= args.Length || !double.TryParse(args[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)

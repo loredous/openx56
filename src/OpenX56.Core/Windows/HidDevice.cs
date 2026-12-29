@@ -2,17 +2,21 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using OpenX56.Core.Input;
+using OpenX56.Core.Lighting;
 
 namespace OpenX56.Core.Windows;
 
 public sealed record HidInterface(string Path, X56Unit Unit, ushort UsagePage, ushort Usage, int InputReportLength)
 {
     public bool IsJoystick => UsagePage == 1 && Usage == 4;
+
+    /// <summary>The vendor-defined interface that declares the configuration messages.</summary>
+    public bool IsConfiguration => UsagePage == 0xFF00 && Usage == 1;
 }
 
 /// <summary>
-/// Finds and reads X56 HID interfaces. Handles are only ever opened for metadata or reading, so
-/// Windows itself would refuse a write through them. HidP_* calls work on memory, not the device.
+/// Finds and reads X56 HID interfaces. The only method that can change the device is
+/// <see cref="SendColor"/>. HidP_* calls work on memory, not the device.
 /// </summary>
 public static class HidDevice
 {
@@ -28,6 +32,12 @@ public static class HidDevice
     [DllImport("hid.dll")]
     [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool HidD_FreePreparsedData(nint data);
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_GetFeature(SafeFileHandle device, [In, Out] byte[] report, uint length);
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_SetFeature(SafeFileHandle device, byte[] report, uint length);
     [DllImport("hid.dll")] private static extern int HidP_GetCaps(nint data, [Out] byte[] caps);
     [DllImport("hid.dll")] private static extern int HidP_GetValueCaps(int type, [Out] byte[] caps, ref ushort count, nint data);
     [DllImport("hid.dll")] private static extern int HidP_GetButtonCaps(int type, [Out] byte[] caps, ref ushort count, nint data);
@@ -52,6 +62,52 @@ public static class HidDevice
     /// <summary>Opens an interface for reading input reports.</summary>
     public static FileStream OpenForReading(HidInterface device) =>
         new(Open(device.Path, GenericRead, Overlapped), FileAccess.Read, bufferSize: 0, isAsync: true);
+
+    /// <summary>Reads which feature reports the descriptor declares. Windows caches this, so the device isn't contacted.</summary>
+    /// <returns>Total length, including the ID byte, for each report ID.</returns>
+    public static IReadOnlyDictionary<byte, int> GetFeatureReportLengths(HidInterface device) => WithDescriptor(device.Path, data =>
+    {
+        const int feature = 2;
+        var count = U16(GetCaps(data), 60);
+        var bits = new Dictionary<byte, int>();
+        if (count == 0) return bits;
+        var values = new byte[count * CapsSize];
+        CheckParser(HidP_GetValueCaps(feature, values, ref count, data));
+        for (var at = 0; at < count * CapsSize; at += CapsSize)
+            bits[values[at + 2]] = bits.GetValueOrDefault(values[at + 2]) + U16(values, at + 18) * U16(values, at + 20);
+        return bits.ToDictionary(b => b.Key, b => 1 + (b.Value + 7) / 8);
+    });
+
+    /// <summary>
+    /// Asks the device for its colour report. The report ID is fixed so callers can't request anything else.
+    /// </summary>
+    public static byte[] ReadColorReport(HidInterface device)
+    {
+        if (!device.IsConfiguration) throw new ArgumentException("Not a configuration interface.", nameof(device));
+        if (!GetFeatureReportLengths(device).TryGetValue(RgbMessages.ColorReportId, out var length))
+            throw new InvalidOperationException("the device doesn't declare a colour report");
+        var report = new byte[length];
+        report[0] = RgbMessages.ColorReportId;
+        using var handle = Open(device.Path, MetadataOnly, 0);
+        if (!HidD_GetFeature(handle, report, (uint)length)) throw new Win32Exception();
+        return report;
+    }
+
+    /// <summary>
+    /// Sends the "set colour" message to one half, once. It takes a colour rather than bytes, so callers
+    /// can't send any other message, and it doesn't send the "finish" message from the protocol notes.
+    /// </summary>
+    public static void SendColor(HidInterface device, RgbColor color)
+    {
+        if (!device.IsConfiguration)
+            throw new ArgumentException("Colours can only be sent to a configuration interface.", nameof(device));
+        var message = RgbMessages.SetColor(color);
+        var problems = RgbMessages.Check([message], GetFeatureReportLengths(device));
+        if (problems.Count > 0) throw new InvalidOperationException(string.Join("; ", problems));
+
+        using var handle = Open(device.Path, MetadataOnly, 0);
+        if (!HidD_SetFeature(handle, [.. message.Bytes], (uint)message.Bytes.Count)) throw new Win32Exception();
+    }
 
     /// <summary>Compares our built-in layout with the connected device's descriptor.</summary>
     /// <returns>The differences; empty when they match.</returns>

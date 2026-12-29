@@ -26,6 +26,11 @@ try
                 return await MonitorCommand.RunAsync(options, stop.Token) ? Healthy : ProblemsFound;
             Console.Error.WriteLine(error);
             return UsageError;
+        case ["rgb", .. var rest]:
+            if (RgbOptions.TryParse(rest, out var rgb, out var rgbError))
+                return RgbCommand.Run(rgb) ? Healthy : ProblemsFound;
+            Console.Error.WriteLine(rgbError);
+            return UsageError;
         default:
             Console.Error.WriteLine($"Unknown command: {string.Join(' ', args)}");
             PrintHelp(Console.Error);
@@ -94,18 +99,26 @@ static int RunList()
 }
 
 static void PrintHelp(TextWriter output) => output.WriteLine("""
-    openx56 - read-only diagnostics for the Saitek/Logitech X56 HOTAS
+    openx56 - diagnostics and lighting for the Saitek/Logitech X56 HOTAS
 
     Usage:
       openx56 doctor                 Check that Windows can see and read the X56
       openx56 list                   Show X56 devices and their drivers
       openx56 monitor [options]      Show live axes and buttons
+      openx56 rgb [options]          Read, preview or set the lighting colour
 
     Monitor options:
       --events                       Print changes line by line (useful for mapping controls)
       --raw                          Print each changed report as hex
       --device <stick|throttle>      Show one half only
       --seconds <n>                  Stop after n seconds (otherwise press Ctrl+C)
+
+    RGB options:
+      --read                         Ask the X56 for its current colour (changes nothing)
+      --color <RRGGBB> --dry-run     Show the bytes that would set a colour (sends nothing)
+      --color <RRGGBB> --device <stick|throttle> --send
+                                     CHANGES THE X56: send the colour to that half once
+      --device <stick|throttle>      Use one half only
 
     Exit codes: 0 = OK, 1 = problem found, 2 = invalid command
     """);
