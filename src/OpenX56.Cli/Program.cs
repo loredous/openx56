@@ -1,0 +1,111 @@
+using OpenX56.Cli;
+using OpenX56.Core;
+using OpenX56.Core.Diagnostics;
+
+const int Healthy = 0, ProblemsFound = 1, UsageError = 2;
+
+using var stop = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+
+try
+{
+    switch (args)
+    {
+        case [] or ["help" or "--help" or "-h"]:
+            PrintHelp(Console.Out);
+            return Healthy;
+        case ["--version"]:
+            Console.WriteLine($"openx56 {typeof(Doctor).Assembly.GetName().Version?.ToString(3)}");
+            return Healthy;
+        case ["doctor"]:
+            return await RunDoctorAsync(stop.Token);
+        case ["list"]:
+            return RunList();
+        case ["monitor", .. var rest]:
+            if (MonitorOptions.TryParse(rest, out var options, out var error))
+                return await MonitorCommand.RunAsync(options, stop.Token) ? Healthy : ProblemsFound;
+            Console.Error.WriteLine(error);
+            return UsageError;
+        default:
+            Console.Error.WriteLine($"Unknown command: {string.Join(' ', args)}");
+            PrintHelp(Console.Error);
+            return UsageError;
+    }
+}
+catch (OperationCanceledException) when (stop.IsCancellationRequested)
+{
+    return Healthy;
+}
+catch (Exception e)
+{
+    Console.Error.WriteLine($"openx56 failed: {e.Message}");
+    return ProblemsFound;
+}
+
+static async Task<int> RunDoctorAsync(CancellationToken cancel)
+{
+    var diagnosis = Doctor.Examine(await SystemSnapshot.CaptureAsync(cancel));
+    foreach (var check in diagnosis.Checks)
+    {
+        var (tag, color) = check.Status switch
+        {
+            CheckStatus.Ok => (" OK ", ConsoleColor.Green),
+            CheckStatus.Info => ("INFO", ConsoleColor.Gray),
+            CheckStatus.Warning => ("WARN", ConsoleColor.Yellow),
+            CheckStatus.Failed => ("FAIL", ConsoleColor.Red),
+            _ => ("????", ConsoleColor.Magenta),
+        };
+        Console.Write('[');
+        Console.ForegroundColor = color;
+        Console.Write(tag);
+        Console.ResetColor();
+        Console.WriteLine($"] {check.Name}: {check.Detail}");
+    }
+
+    Console.WriteLine();
+    Console.WriteLine(diagnosis.Summary);
+    for (var i = 0; i < diagnosis.NextSteps.Count; i++)
+        Console.WriteLine($"  {i + 1}. {diagnosis.NextSteps[i]}");
+    return diagnosis.HasProblems ? ProblemsFound : Healthy;
+}
+
+static int RunList()
+{
+    var devices = SystemSnapshot.FindDevices();
+    if (devices.Count == 0)
+    {
+        Console.WriteLine("No X56 found.");
+        return ProblemsFound;
+    }
+
+    foreach (var unit in devices.GroupBy(d => d.Unit).OrderBy(g => g.Key))
+    {
+        Console.WriteLine(unit.Key);
+        foreach (var device in unit.OrderBy(d => d.InstanceId, StringComparer.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"  {device.Name} [{(device.ProblemCode == 0 ? "OK" : $"problem code {device.ProblemCode}")}]");
+            Console.WriteLine($"    ID:     {device.InstanceId}");
+            Console.WriteLine($"    Driver: {device.DriverProvider ?? "?"} {device.DriverVersion ?? "?"} ({(device.DriverPackageRemoved ? "package removed" : device.DriverInf ?? "?")})");
+            Console.WriteLine($"    Stack:  {string.Join(" > ", device.DriverStack)}");
+        }
+        Console.WriteLine();
+    }
+    return Healthy;
+}
+
+static void PrintHelp(TextWriter output) => output.WriteLine("""
+    openx56 - read-only diagnostics for the Saitek/Logitech X56 HOTAS
+
+    Usage:
+      openx56 doctor                 Check that Windows can see and read the X56
+      openx56 list                   Show X56 devices and their drivers
+      openx56 monitor [options]      Show live axes and buttons
+
+    Monitor options:
+      --events                       Print changes line by line (useful for mapping controls)
+      --raw                          Print each changed report as hex
+      --device <stick|throttle>      Show one half only
+      --seconds <n>                  Stop after n seconds (otherwise press Ctrl+C)
+
+    Exit codes: 0 = OK, 1 = problem found, 2 = invalid command
+    """);

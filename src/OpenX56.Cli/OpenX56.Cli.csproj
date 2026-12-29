@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>openx56</AssemblyName>
+    <RootNamespace>OpenX56.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenX56.Core\OpenX56.Core.csproj" />
+  </ItemGroup>
+</Project>

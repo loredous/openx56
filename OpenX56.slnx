@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenX56.Cli/OpenX56.Cli.csproj" />
+    <Project Path="src/OpenX56.Core/OpenX56.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenX56.Tests/OpenX56.Tests.csproj" />
+  </Folder>
+</Solution>

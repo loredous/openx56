@@ -1,0 +1,152 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using OpenX56.Core.Input;
+
+namespace OpenX56.Core.Windows;
+
+public sealed record HidInterface(string Path, X56Unit Unit, ushort UsagePage, ushort Usage, int InputReportLength)
+{
+    public bool IsJoystick => UsagePage == 1 && Usage == 4;
+}
+
+/// <summary>
+/// Finds and reads X56 HID interfaces. Handles are only ever opened for metadata or reading, so
+/// Windows itself would refuse a write through them. HidP_* calls work on memory, not the device.
+/// </summary>
+public static class HidDevice
+{
+    private const uint MetadataOnly = 0, GenericRead = 0x80000000, ShareReadWrite = 3, OpenExisting = 3, Overlapped = 0x40000000;
+    private const int HidpSuccess = 0x00110000, CapsSize = 72;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint creation, uint flags, nint template);
+    [DllImport("hid.dll")] private static extern void HidD_GetHidGuid(out Guid guid);
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_GetPreparsedData(SafeFileHandle device, out nint data);
+    [DllImport("hid.dll")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_FreePreparsedData(nint data);
+    [DllImport("hid.dll")] private static extern int HidP_GetCaps(nint data, [Out] byte[] caps);
+    [DllImport("hid.dll")] private static extern int HidP_GetValueCaps(int type, [Out] byte[] caps, ref ushort count, nint data);
+    [DllImport("hid.dll")] private static extern int HidP_GetButtonCaps(int type, [Out] byte[] caps, ref ushort count, nint data);
+    [DllImport("hid.dll")]
+    private static extern int HidP_SetUsageValue(int type, ushort page, ushort link, ushort usage, uint value, nint data, [In, Out] byte[] report, uint length);
+    [DllImport("hid.dll")]
+    private static extern int HidP_SetUsages(int type, ushort page, ushort link, ushort[] usages, ref uint count, nint data, [In, Out] byte[] report, uint length);
+
+    public static IReadOnlyList<HidInterface> FindX56()
+    {
+        HidD_GetHidGuid(out var hidClass);
+        var found = new List<HidInterface>();
+        foreach (var path in ConfigManager.PresentInterfaces(hidClass))
+        {
+            if (X56Ids.FromDeviceId(path) is not { } unit) continue;
+            var caps = WithDescriptor(path, GetCaps);
+            found.Add(new HidInterface(path, unit, U16(caps, 2), U16(caps, 0), U16(caps, 4)));
+        }
+        return found;
+    }
+
+    /// <summary>Opens an interface for reading input reports.</summary>
+    public static FileStream OpenForReading(HidInterface device) =>
+        new(Open(device.Path, GenericRead, Overlapped), FileAccess.Read, bufferSize: 0, isAsync: true);
+
+    /// <summary>Compares our built-in layout with the connected device's descriptor.</summary>
+    /// <returns>The differences; empty when they match.</returns>
+    public static IReadOnlyList<string> CompareLayout(HidInterface device)
+    {
+        var expected = ReportLayout.For(device.Unit);
+        var wanted = expected.Axes.ToDictionary(a => $"axis 0x{a.Usage:X2}", a => (a.BitOffset, a.BitSize));
+        if (expected.Hat is { } hat) wanted["axis 0x39"] = (hat.BitOffset, hat.BitSize);
+        for (var i = 0; i < expected.ButtonCount; i++) wanted[$"button {i + 1}"] = (expected.ButtonBitOffset + i, 1);
+
+        var actual = WithDescriptor(device.Path, ReadFields);
+        var differences = new List<string>();
+        if (device.InputReportLength != expected.ReportLength)
+            differences.Add($"report is {device.InputReportLength} bytes, expected {expected.ReportLength}");
+        foreach (var name in wanted.Keys.Union(actual.Keys))
+        {
+            if (!actual.TryGetValue(name, out var a)) differences.Add($"{name} is missing");
+            else if (!wanted.TryGetValue(name, out var w)) differences.Add($"{name} is new");
+            else if (a != w) differences.Add($"{name} is at bit {a.Item1} (size {a.Item2}), expected {w.Item1} (size {w.Item2})");
+        }
+        return differences;
+    }
+
+    // Windows doesn't expose bit offsets, so set each field in a blank in-memory report and see which bits change.
+    private static Dictionary<string, (int, int)> ReadFields(nint data)
+    {
+        var caps = GetCaps(data);
+        int length = U16(caps, 4);
+        ushort buttonCount = U16(caps, 46), valueCount = U16(caps, 48);
+        var fields = new Dictionary<string, (int, int)>();
+
+        var values = new byte[Math.Max(1, (int)valueCount) * CapsSize];
+        if (valueCount > 0) CheckParser(HidP_GetValueCaps(0, values, ref valueCount, data));
+        for (var at = 0; at < valueCount * CapsSize; at += CapsSize)
+        {
+            ushort size = U16(values, at + 18), usage = U16(values, at + 56);
+            var report = new byte[length];
+            report[0] = values[at + 2];
+            var allBits = size >= 32 ? uint.MaxValue : (1u << size) - 1;
+            CheckParser(HidP_SetUsageValue(0, U16(values, at), U16(values, at + 6), usage, allBits, data, report, (uint)length));
+            fields[$"axis 0x{usage:X2}"] = (FirstBit(report), size);
+        }
+
+        var buttons = new byte[Math.Max(1, (int)buttonCount) * CapsSize];
+        if (buttonCount > 0) CheckParser(HidP_GetButtonCaps(0, buttons, ref buttonCount, data));
+        for (var at = 0; at < buttonCount * CapsSize; at += CapsSize)
+        {
+            int first = U16(buttons, at + 56), last = buttons[at + 12] != 0 ? U16(buttons, at + 58) : first;
+            for (var button = first; button <= last; button++)
+            {
+                var report = new byte[length];
+                report[0] = buttons[at + 2];
+                uint count = 1;
+                CheckParser(HidP_SetUsages(0, U16(buttons, at), U16(buttons, at + 6), [(ushort)button], ref count, data, report, (uint)length));
+                fields[$"button {button}"] = (FirstBit(report), 1);
+            }
+        }
+        return fields;
+    }
+
+    private static int FirstBit(byte[] report)
+    {
+        for (var bit = 8; bit < report.Length * 8; bit++)
+            if ((report[bit / 8] >> (bit % 8) & 1) != 0) return bit;
+        return -1;
+    }
+
+    private static T WithDescriptor<T>(string path, Func<nint, T> use)
+    {
+        using var handle = Open(path, MetadataOnly, 0);
+        if (!HidD_GetPreparsedData(handle, out var data)) throw new Win32Exception();
+        try { return use(data); }
+        finally { HidD_FreePreparsedData(data); }
+    }
+
+    private static byte[] GetCaps(nint data)
+    {
+        var caps = new byte[64];
+        CheckParser(HidP_GetCaps(data, caps));
+        return caps;
+    }
+
+    private static SafeFileHandle Open(string path, uint access, uint flags)
+    {
+        var handle = CreateFileW(path, access, ShareReadWrite, 0, OpenExisting, flags, 0);
+        if (!handle.IsInvalid) return handle;
+        var error = new Win32Exception();
+        handle.Dispose();
+        throw error;
+    }
+
+    private static void CheckParser(int status)
+    {
+        if (status != HidpSuccess) throw new InvalidOperationException($"HID descriptor query failed (0x{status:X8}).");
+    }
+
+    private static ushort U16(byte[] data, int offset) => BitConverter.ToUInt16(data, offset);
+}
