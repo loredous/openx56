@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
+    <AssemblyTitle>OpenX56</AssemblyTitle>
     <RootNamespace>OpenX56.App</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

@@ -5,5 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Version>0.1.0</Version>
+    <!-- Every signed file must have the same product name and version, so the commit isn't added to the version. -->
+    <Product>OpenX56</Product>
+    <Company>OpenX56 contributors</Company>
+    <Copyright>Copyright (c) 2026 The OpenX56 contributors. MIT License.</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Keeps the folder it was built in, which can include a user name, out of the built files. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 </Project>

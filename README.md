@@ -6,6 +6,20 @@ input, and can set the lighting color and how each axis responds. Beyond plain r
 choosing an axis in the app, which ask for its settings, `config --set ... --send` and the app's Apply button, which change them, and
 `config --finish`, which sends one undocumented message.
 
+OpenX56 is an independent project. It isn't made or supported by Logitech or Saitek, whose names belong to their owners. Changing axis settings
+is experimental and has only been tested on one stick and one throttle, so use it at your own risk.
+
+## Installing and removing
+
+There's no download yet. To run it from the source code, install the .NET 10 SDK on Windows 11, then use the command under App.
+
+Releases will be a zip file that needs no installer: extract it to a folder and start `OpenX56.App.exe`. It needs Microsoft's
+.NET 10 Desktop Runtime. It installs no driver or service, and doesn't start with Windows.
+
+To remove it, close OpenX56 and delete its folder. Your presets, mapping profiles and axis backups are in `Documents\OpenX56`; delete that
+folder too if you don't want them. The lighting color and axis settings are stored in the X56 itself, so they stay as you left them. To
+change those, do it in OpenX56 before removing it.
+
 ## App
 
     dotnet run --project src/OpenX56.App
@@ -301,3 +315,18 @@ They are defined in `src/OpenX56.Core/Input/ReportLayout.cs`. Notes:
     dotnet test
 
 The tests don't need an X56.
+
+`build/publish.ps1` builds the files for a release into `artifacts\OpenX56`.
+
+## Code signing policy
+
+Releases aren't signed yet. The [code signing policy](CODE_SIGNING.md) says how they will be, who approves them, and what OpenX56 does with
+your data: it sends nothing over the network.
+
+## License and credits
+
+OpenX56 is available under the [MIT License](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md) to help.
+
+The formats of the lighting and axis messages were first documented by the [x56linux](https://github.com/Chryseus/x56linux) project. OpenX56
+uses those facts, but none of its code, which has a different license (GPL-3.0). The response tables were worked out from USB recordings of
+Logitech's software setting up an X56.

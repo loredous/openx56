@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>openx56</AssemblyName>
+    <AssemblyTitle>OpenX56 command-line tool</AssemblyTitle>
     <RootNamespace>OpenX56.Cli</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
