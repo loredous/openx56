@@ -9,7 +9,7 @@ namespace OpenX56.Core.Windows;
 internal sealed class BulkConnection : IDisposable
 {
     private const byte TablePipe = 0x04;
-    private const int BulkPipe = 2, PacketLength = 64;
+    private const int AccessDenied = 5, BulkPipe = 2, PacketLength = 64;
     private const uint ReadWrite = 0xC0000000, ShareReadWrite = 3, OpenExisting = 3, Overlapped = 0x40000000, TimeoutPolicy = 3;
     private static readonly Guid InterfaceClass = new("C418553E-0E0A-4D2F-AAB7-29C52D1163E4");
 
@@ -49,6 +49,8 @@ internal sealed class BulkConnection : IDisposable
         _file = CreateFileW(path, ReadWrite, ShareReadWrite, 0, OpenExisting, Overlapped, 0);
         try
         {
+            if (_file.IsInvalid && Marshal.GetLastPInvokeError() == AccessDenied)
+                throw new InvalidOperationException("Another program may be using the X56. Close Logitech's X56 software, including its HUD, and try again.");
             if (_file.IsInvalid || !WinUsb_Initialize(_file, out _usb)) throw new Win32Exception();
             CheckPipe();
             // Without a limit, a write could wait forever.
@@ -61,10 +63,10 @@ internal sealed class BulkConnection : IDisposable
         }
     }
 
-    /// <summary>Sends one table, in the same four parts as the Logitech profiler.</summary>
+    /// <summary>Sends one table, in 64-byte parts like the Logitech profiler.</summary>
     internal void WriteTable(byte[] table)
     {
-        if (table.Length != ResponseTable.Length) throw new ArgumentException("The table has the wrong length.", nameof(table));
+        if (table.Length is not (ResponseTable.RotaryLength or ResponseTable.TwistLength or ResponseTable.StickLength)) throw new ArgumentException("The table has the wrong length.", nameof(table));
         foreach (var packet in table.Chunk(PacketLength))
         {
             if (!WinUsb_WritePipe(_usb, TablePipe, packet, PacketLength, out var written, 0)) throw new Win32Exception();

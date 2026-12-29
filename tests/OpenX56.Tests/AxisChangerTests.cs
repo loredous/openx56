@@ -85,10 +85,18 @@ public class AxisChangerTests
         _onSend = _ => { };
         Assert.Contains("didn't change", (await Change(New)).Message);
 
-        _onSend = _ => throw new Win32Exception(31);
-        var failed = await Change(New);
-        Assert.Equal((ChangeOutcome.Different, "backup.json"), (failed.Outcome, failed.BackupPath));
-        Assert.StartsWith("Sending failed", failed.Message);
+        _onSend = _ => throw new Win32Exception(31); // It couldn't even start.
+        var unsent = await Change(New);
+        Assert.Equal((ChangeOutcome.NotSent, null), (unsent.Outcome, unsent.After));
+
+        // Even when the stored settings match, a partly sent table isn't a success.
+        _onSend = _ => throw new IncompleteChangeException(new Win32Exception(31));
+        foreach (var wanted in new[] { New, Old })
+        {
+            var failed = await Change(wanted);
+            Assert.Equal((ChangeOutcome.Incomplete, Old, "backup.json"), (failed.Outcome, failed.After, failed.BackupPath));
+            Assert.Contains("only part of its new table", failed.Message);
+        }
 
         _onSend = _ => _stored = New with { Curvature = 1 };
         Assert.Contains("aren't what was requested", (await Change(New)).Message);

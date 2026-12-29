@@ -14,9 +14,14 @@ public enum ChangeOutcome
     Confirmed,
     /// <summary>The axis reports something else.</summary>
     Different,
-    /// <summary>Something was or may have been sent, but the settings couldn't be read back.</summary>
+    /// <summary>Sending failed partway, so the axis may have only part of its new table.</summary>
+    Incomplete,
+    /// <summary>Everything was sent, but the settings couldn't be read back.</summary>
     Unknown,
 }
+
+/// <summary>Sending a change failed after it had started.</summary>
+public sealed class IncompleteChangeException(Exception inner) : IOException(inner.Message, inner);
 
 /// <param name="Before">Null when the settings couldn't be read first.</param>
 /// <param name="After">Null when nothing was sent, or the settings couldn't be read back.</param>
@@ -62,19 +67,29 @@ public sealed class AxisChanger(
             return new(ChangeOutcome.NotSent, $"Couldn't save the current settings. {e.Message}", before);
         }
 
-        string? sendProblem = null;
+        string? incomplete = null;
         try { send(unit, axis, wanted); }
-        // Some messages may have arrived, so carry on and find out what the axis reports.
-        catch (Exception e) when (e is IOException or Win32Exception or InvalidOperationException) { sendProblem = $"Sending failed. {e.Message} "; }
+        // Part of it may have arrived, so carry on and find out what the axis reports.
+        catch (IncompleteChangeException e)
+        {
+            incomplete = $"Sending failed partway. {e.Message} The axis may have only part of its new table, so it may not respond properly. "
+                + "Send the change again, or put the old settings back.";
+        }
+        catch (Exception e) when (e is IOException or Win32Exception or InvalidOperationException)
+        {
+            return new(ChangeOutcome.NotSent, $"Couldn't start sending. {e.Message}", before);
+        }
 
         await Task.Delay(pause);
         var second = await ReadWithRetriesAsync(unit, axis);
+        // The stored settings say nothing about the table, so they can't show that an incomplete change worked.
+        if (incomplete is not null) return new(ChangeOutcome.Incomplete, incomplete, before, second.Settings, path);
         if (second.Settings is not { } after)
-            return new(ChangeOutcome.Unknown, $"{sendProblem}Couldn't read the settings back. {second.Problem}", before, null, path);
+            return new(ChangeOutcome.Unknown, $"Couldn't read the settings back. {second.Problem}", before, null, path);
         if (after != wanted)
-            return new(ChangeOutcome.Different, $"{sendProblem}{(after == before ? "The settings didn't change." : "The settings aren't what was requested.")}", before, after, path);
+            return new(ChangeOutcome.Different, after == before ? "The settings didn't change." : "The settings aren't what was requested.", before, after, path);
         return new(ChangeOutcome.Confirmed,
-            sendProblem + (before == wanted ? "The settings are the same as before, as requested." : "The axis reports the new settings.")
+            (before == wanted ? "The settings are the same as before, as requested." : "The axis reports the new settings.")
                 + " The response table can't be read back, so move the control and watch its reported position to check it.",
             before, after, path);
     }

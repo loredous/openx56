@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO;
 using OpenX56.Core.Configuration;
 using OpenX56.Core.Input;
@@ -7,6 +8,10 @@ namespace OpenX56.Tests;
 public class ResponseTableTests
 {
     private static readonly AxisConfiguration Default = new(1000, 1000, 0, 500, 0, 0);
+    private static readonly AxisField StickX = ReportLayout.Stick.Axes[0], StickY = ReportLayout.Stick.Axes[1];
+    private static readonly AxisField Twist = ReportLayout.Stick.Axes.Single(a => a.Usage == 0x35);
+    private static readonly AxisConfiguration TwistDefault = new(1000, 1000, 0, 800, 0, 0);
+    private static readonly AxisConfiguration StickDefault = new(1000, 1000, 0, 586, 0, 31762);
     private static AxisField Throttle(string name) => ReportLayout.Throttle.Axes.Single(a => a.Name == name);
 
     /// <summary>Reads a table that the Logitech profiler sent to a real throttle.</summary>
@@ -42,6 +47,108 @@ public class ResponseTableTests
             Assert.All(table.Zip(table.Skip(1)), pair => Assert.True(pair.First <= pair.Second));
             Assert.InRange(table.Count(v => v == 127), 255 * deadband / 1000, 255 * deadband / 1000 + 4);
         }
+    }
+
+    private static int[] BuildStick(AxisField axis, AxisConfiguration settings) =>
+        [.. ResponseTable.Build(axis, settings).Chunk(2).Select(b => (int)BinaryPrimitives.ReadUInt16BigEndian(b))];
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(159)]
+    public void Twist_matches_the_profilers_tables_within_4_of_4095(int deadband)
+    {
+        using var stream = typeof(ResponseTableTests).Assembly.GetManifestResourceStream("stick-twist-tables.txt")!;
+        var lines = new StreamReader(stream).ReadToEnd().Split('\n', StringSplitOptions.TrimEntries).ToList();
+        // Every 16th entry, then the last.
+        var recorded = lines[lines.IndexOf($"deadband={deadband}") + 1].Split(',').Select(int.Parse).ToArray();
+        Assert.Equal(257, recorded.Length);
+
+        var built = BuildStick(Twist, TwistDefault with { Deadband = deadband });
+        Assert.All(recorded.Index(), r => Assert.InRange(r.Item - built[Math.Min(r.Index * 16, 4095)], -4, 4));
+    }
+
+    [Fact]
+    public void Twist_tables_reach_both_ends_never_go_backwards_and_rest_in_the_middle()
+    {
+        foreach (var deadband in new[] { 0, 1, 50, 500, ResponseTable.MaximumDeadband })
+        {
+            var table = BuildStick(Twist, TwistDefault with { Deadband = deadband });
+            Assert.Equal((4096, 0, 2047, 2047, 4095), (table.Length, table[0], table[2047], table[2048], table[4095]));
+            Assert.All(table.Zip(table.Skip(1)), pair => Assert.True(pair.First <= pair.Second));
+            // The flat part is at least as wide as the deadband, and it ends.
+            Assert.InRange(table.Count(v => v == 2047), 4095 * deadband / 1000, 4095 * deadband / 1000 + 10);
+        }
+    }
+
+    [Fact]
+    public void Twist_plan_matches_what_the_profiler_sent()
+    {
+        var plan = AxisChange.Build(Twist, TwistDefault with { Deadband = 159 });
+        Assert.Equal([0x0B, 0x03, 0x00, 0x35], plan.Start.Bytes.Take(4));
+        Assert.Equal(8192, plan.Table.Length);
+        Assert.Equal([0x0B, 0x04, 0x00, 0x35], plan.End.Bytes.Take(4));
+        Assert.Equal(Convert.FromHexString("0b0100350001003503e803e8009f032000000000"), plan.Settings.Bytes.Take(20));
+        Assert.Equal([0x01, 0x01], plan.Finish.Bytes.Take(2));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(148)]
+    [InlineData(449)]
+    public void Stick_matches_the_profilers_tables_within_8_of_65535(int deadband)
+    {
+        using var stream = typeof(ResponseTableTests).Assembly.GetManifestResourceStream("stick-x-tables.txt")!;
+        var lines = new StreamReader(stream).ReadToEnd().Split('\n', StringSplitOptions.TrimEntries).ToList();
+        // Every 256th entry, then the last.
+        var recorded = lines[lines.IndexOf($"deadband={deadband}") + 1].Split(',').Select(int.Parse).ToArray();
+        Assert.Equal(257, recorded.Length);
+
+        var built = BuildStick(StickX, StickDefault with { Deadband = deadband });
+        Assert.All(recorded.Index(), r => Assert.InRange(r.Item - built[Math.Min(r.Index * 256, 65535)], -8, 8));
+    }
+
+    [Fact]
+    public void Stick_tables_reach_both_ends_never_go_backwards_and_rest_around_the_stored_center()
+    {
+        foreach (var (axis, center) in new[] { (StickX, 31762), (StickY, 31434), (StickX, 0x4000), (StickX, 0xBFFF) })
+            foreach (var deadband in new[] { 0, 1, 50, 500, ResponseTable.MaximumDeadband })
+            {
+                var table = BuildStick(axis, StickDefault with { Deadband = deadband, HallZero = center });
+                Assert.Equal((65536, 0, 32767, 65535), (table.Length, table[0], table[center], table[65535]));
+                for (var i = 1; i < table.Length; i++)
+                    if (table[i] < table[i - 1]) Assert.Fail($"Goes backwards at {i} with deadband {deadband}.");
+                int below = center - center * deadband / 1000, above = center + (65535 - center) * deadband / 1000;
+                Assert.Equal((32767, 32767), (table[below], table[above]));
+                Assert.True(table[below - 50] < 32767 && table[above + 50] > 32767);
+            }
+    }
+
+    [Fact]
+    public void Stick_plan_follows_the_profilers_order()
+    {
+        // The settings message is exactly what the profiler sent with its first recorded table.
+        var plan = AxisChange.Build(StickX, StickDefault with { Deadband = 449 });
+        Assert.Equal([0x0B, 0x03, 0x00, 0x30], plan.Start.Bytes.Take(4));
+        Assert.Equal(131072, plan.Table.Length);
+        Assert.Equal([0x0B, 0x04, 0x00, 0x30], plan.End.Bytes.Take(4));
+        Assert.Equal(Convert.FromHexString("0b0100300001003003e803e801c1024a007c1200"), plan.Settings.Bytes.Take(20));
+        Assert.Equal([0x01, 0x01], plan.Finish.Bytes.Take(2));
+    }
+
+    [Fact]
+    public void Stick_refuses_settings_we_have_no_recording_for()
+    {
+        Assert.Null(ResponseTable.FindProblem(StickX, StickDefault));
+        Assert.Null(ResponseTable.FindProblem(StickY, StickDefault with { HallZero = 31434 }));
+        Assert.Null(ResponseTable.FindProblem(Twist, TwistDefault));
+        Assert.NotNull(ResponseTable.FindProblem(Twist, TwistDefault with { Curvature = 586 }));
+        Assert.NotNull(ResponseTable.FindProblem(Twist, TwistDefault with { HallZero = 2048 }));
+        Assert.NotNull(ResponseTable.FindProblem(Twist, TwistDefault with { Profile = 1 }));
+        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { Curvature = 500 }));
+        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { Profile = 1 }));
+        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { Deadband = 901 }));
+        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { HallZero = 0 }));
+        Assert.NotNull(ResponseTable.FindProblem(Throttle("X"), StickDefault)); // A lever.
     }
 
     [Theory]

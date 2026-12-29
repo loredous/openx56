@@ -93,7 +93,7 @@ documented settings.
     dotnet run --project src/OpenX56.Cli -- config --device throttle --axis Dial --set xsat=1000,ysat=1000,deadband=100,curvature=500,profile=S,center=0 --dry-run
 
 This prints everything that would change an axis, and sends nothing. So far only the deadband can be changed, and only on
-the throttle's four rotaries (`Z`, `Rz`, `Slider` and `Dial`). `--set` needs all six values because the
+the throttle's four rotaries (`Z`, `Rz`, `Slider` and `Dial`) and the stick's `X`, `Y` and `Rz` (twist). `--set` needs all six values because the
 change replaces them all, including the stored center.
 
 - The settings message has the same layout as the reply to a request, apart from its command byte. That was checked against
@@ -147,7 +147,35 @@ The table has one output position for each of the rotary's 256 input positions. 
 values, and the rotary then reported exactly those 223 positions. The recording was made below Logitech's drivers, so
 the throttle itself applies the table. The recorded tables are in `tests/OpenX56.Tests/Captures`.
 
-Not known: the table size for axes with more than 256 positions.
+A second recording, of the stick's X axis (revision 0014), showed the same five steps with a bigger table:
+
+- It has 65536 entries of two bytes each (big-endian), sent as 2048 64-byte writes. That took the profiler almost 5 seconds.
+- The table includes the deadband, the curve and the stored center: each side is scaled separately from the center.
+- Every position the stick reported afterwards was in the table.
+- The curve is half of a cubic B-spline whose control points are the center, both ends, and (c, 1 - c) on each side, where c is
+  curvature / 1000. OpenX56 builds its own tables this way. They're within 8 of 65535 positions of all three recorded tables.
+
+**Confirmed on one stick (revision 0014), for the X and Y axes:** with a deadband of 150 the middle reported exactly 32767, and with 0
+it was smooth again. Each axis was tested on its own. Each change took about 6.5 seconds, and all nine axes had their original stored settings afterwards. Every
+position the stick reported was in the table OpenX56 had sent.
+
+One attempt failed safely with "Access is denied" while Logitech's `HUD.exe` was running, and worked once it had closed. OpenX56
+doesn't check for the HUD, so close it before changing an axis.
+
+A third recording, of the stick's twist axis, used curvature 800 and deadbands of 159 and 0:
+
+- Its table has 4096 two-byte entries (128 writes, about half a second), matching the axis's 12 bits.
+- Its stored center is 0, and the table is centered on the middle of the travel.
+- The same formula, unchanged, comes within 4 of 4095 positions of both tables, so it holds at two curvatures so far.
+
+OpenX56 can change the deadband of the stick's X and Y at curvature 586, and of its twist (`Rz`) at curvature 800.
+
+**Confirmed on one stick (revision 0014), for twist:** a deadband of 150, then 0, each took about 2 seconds. Every position reported while
+twisting from end to end was in the table just sent, and many weren't in the other one. All nine axes had their original stored settings afterwards.
+
+The stick's tables are assumed to survive unplugging, as the rotary's table, the stored settings and the colors do. This wasn't tested separately.
+
+Not known: the table size for the throttle's levers, and what an axis does with part of a table. If sending fails partway, OpenX56 says so even if the stored settings look right.
 
 ## If the X56 is missing from Game Controllers
 

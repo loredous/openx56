@@ -62,7 +62,7 @@ internal static class ConfigCommand
             {
                 Console.WriteLine();
                 Console.WriteLine($"Then the response table, {plan.Table.Length} bytes to the \"Bulk\" interface:");
-                Output.PrintBytes(plan.Table);
+                PrintTable(plan.Table);
             }
         }
         Console.WriteLine();
@@ -137,6 +137,7 @@ internal static class ConfigCommand
 
     private static async Task<bool> ChangeAsync(X56Unit unit, AxisField axis, AxisConfiguration wanted)
     {
+        Console.WriteLine("Changing the axis. This can take several seconds; don't unplug the X56 or close this window.");
         var result = await AxisChanger.ForDevice(AxisChanger.DefaultBackupFolder).ChangeAsync(unit, axis, wanted);
         if (result.Before is { } before)
         {
@@ -156,6 +157,23 @@ internal static class ConfigCommand
             Console.WriteLine($"  config --device {unit.ToString().ToLowerInvariant()} --axis {axis.Name} --set {ConfigOptions.FormatSettings(result.Before!)} --send");
         }
         return result.Outcome == ChangeOutcome.Confirmed;
+    }
+
+    private static void PrintTable(byte[] table)
+    {
+        if (table.Length == ResponseTable.RotaryLength)
+        {
+            Output.PrintBytes(table);
+            return;
+        }
+        // The stick's tables are too long to print, so show evenly spaced positions.
+        var entries = table.Length / 2;
+        Console.WriteLine("  Physical  Reported");
+        for (var i = 0; i <= 16; i++)
+        {
+            var position = Math.Min(i * entries / 16, entries - 1);
+            Console.WriteLine($"  {position,8}  {table[position * 2] << 8 | table[position * 2 + 1],8}");
+        }
     }
 
     private static void PrintSettings(AxisField axis, AxisConfiguration settings)
