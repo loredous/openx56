@@ -1,0 +1,343 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:OpenX56.App.ViewModels">
+    <!--
+        How each part of the live pictures is drawn. A part's data context is its view model; a lit area's is its button.
+        The colors follow the hardware (black bodies, blue print, bare metal), so they're the same in light and dark mode.
+    -->
+    <BooleanToVisibilityConverter x:Key="PartVisible" />
+
+    <LinearGradientBrush x:Key="HardwareBody" StartPoint="0,0" EndPoint="0.35,1">
+        <GradientStop Color="#33373D" Offset="0" />
+        <GradientStop Color="#1E2125" Offset="0.45" />
+        <GradientStop Color="#15171A" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="HardwareInset" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#101214" Offset="0" />
+        <GradientStop Color="#1B1E22" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Metal" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#F2F4F6" Offset="0" />
+        <GradientStop Color="#8D949C" Offset="0.45" />
+        <GradientStop Color="#C9CED3" Offset="0.6" />
+        <GradientStop Color="#5B6168" Offset="1" />
+    </LinearGradientBrush>
+    <!-- Dark enough for white arrows. -->
+    <RadialGradientBrush x:Key="MetalCap" GradientOrigin="0.35,0.3">
+        <GradientStop Color="#808790" Offset="0" />
+        <GradientStop Color="#5A6068" Offset="0.7" />
+        <GradientStop Color="#454A51" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="BlackCap" GradientOrigin="0.35,0.3">
+        <GradientStop Color="#3E434A" Offset="0" />
+        <GradientStop Color="#1C1F23" Offset="0.75" />
+        <GradientStop Color="#101214" Offset="1" />
+    </RadialGradientBrush>
+    <LinearGradientBrush x:Key="Lit" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#C4F1FF" Offset="0" />
+        <GradientStop Color="#4CC6FA" Offset="1" />
+    </LinearGradientBrush>
+    <!-- Dimmer than a lit button, because the levers cover so much more. -->
+    <LinearGradientBrush x:Key="LeverFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#2E9FD3" Offset="0" />
+        <GradientStop Color="#0E4A6B" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Print" Color="#4DB4E3" />
+    <SolidColorBrush x:Key="Edge" Color="#6B737D" />
+    <SolidColorBrush x:Key="Well" Color="#0B0C0E" />
+    <SolidColorBrush x:Key="Legend" Color="#E4EDF3" />
+    <SolidColorBrush x:Key="LitLegend" Color="#04151F" />
+    <DropShadowEffect x:Key="GlowEffect" Color="#38BDF8" BlurRadius="14" ShadowDepth="0" Opacity="0.95" />
+    <DropShadowEffect x:Key="CastShadow" Color="Black" BlurRadius="6" ShadowDepth="2" Opacity="0.7" />
+
+    <Style x:Key="PartText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource Legend}" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- The text carries the button's name and state for screen readers. -->
+    <Style x:Key="LitText" TargetType="TextBlock" BasedOn="{StaticResource PartText}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding Description}" />
+        <Setter Property="AutomationProperties.ItemStatus" Value="{Binding State}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsOn}" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource LitLegend}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="LitBorder" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource BlackCap}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Edge}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="ToolTip" Value="{Binding Description}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsOn}" Value="True">
+                <Setter Property="Background" Value="{StaticResource Lit}" />
+                <Setter Property="BorderBrush" Value="#C4F1FF" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- Goes behind a lit button. An effect on the button itself would blur its text. -->
+    <Style x:Key="Glow" TargetType="Border">
+        <Setter Property="Background" Value="#38BDF8" />
+        <Setter Property="Effect" Value="{StaticResource GlowEffect}" />
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsOn}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="LitSection" TargetType="Path">
+        <Setter Property="Fill" Value="Transparent" />
+        <Setter Property="Stroke" Value="#0B0C0E" />
+        <Setter Property="StrokeThickness" Value="2" />
+        <Setter Property="ToolTip" Value="{Binding Description}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsOn}" Value="True">
+                <Setter Property="Fill" Value="{StaticResource Lit}" />
+                <Setter Property="Effect" Value="{StaticResource GlowEffect}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate DataType="{x:Type vm:OutlinePart}">
+        <Path x:Name="Outline" Data="{Binding Shape}" Stroke="#59606A" StrokeThickness="1.5" Fill="{StaticResource HardwareBody}" />
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:OutlineKind.Inset}">
+                <Setter TargetName="Outline" Property="Fill" Value="{StaticResource HardwareInset}" />
+                <Setter TargetName="Outline" Property="Stroke" Value="#3A4048" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:OutlineKind.Hidden}">
+                <Setter TargetName="Outline" Property="StrokeDashArray" Value="4 3" />
+                <Setter TargetName="Outline" Property="Stroke" Value="{StaticResource Print}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:DecorPart}">
+        <Path x:Name="Decor" Data="{Binding Shape}" Fill="{StaticResource Print}" Opacity="0.75" IsHitTestVisible="False" />
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:DecorKind.Metal}">
+                <Setter TargetName="Decor" Property="Fill" Value="{StaticResource Metal}" />
+                <Setter TargetName="Decor" Property="Opacity" Value="1" />
+                <Setter TargetName="Decor" Property="Effect" Value="{StaticResource CastShadow}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:DecorKind.Groove}">
+                <Setter TargetName="Decor" Property="Fill" Value="{StaticResource Well}" />
+                <Setter TargetName="Decor" Property="Opacity" Value="1" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:CaptionPart}">
+        <TextBlock Width="{Binding Width}" Text="{Binding Text}" Style="{StaticResource PartText}" Foreground="{StaticResource Print}" />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ButtonPart}">
+        <Grid Width="{Binding Width}" Height="28">
+            <Border DataContext="{Binding Chip}" Style="{StaticResource Glow}" CornerRadius="14" />
+            <!-- Solid, so an outline underneath can't show through. -->
+            <Border Background="{StaticResource Well}" CornerRadius="14" Visibility="{Binding IsOverEdge, Converter={StaticResource PartVisible}}" />
+            <Border DataContext="{Binding Chip}" Style="{StaticResource LitBorder}" CornerRadius="14" />
+            <TextBlock DataContext="{Binding Chip}" Text="{Binding DataContext.Text, RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
+                       Style="{StaticResource LitText}" IsHitTestVisible="False" />
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PairPart}">
+        <StackPanel Width="{Binding Width}">
+            <Grid Height="43">
+                <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                <Border DataContext="{Binding Upper}" Style="{StaticResource Glow}" CornerRadius="8,8,0,0" />
+                <Border Grid.Row="1" DataContext="{Binding Lower}" Style="{StaticResource Glow}" CornerRadius="0,0,8,8" />
+                <Border DataContext="{Binding Upper}" Style="{StaticResource LitBorder}" CornerRadius="8,8,0,0" />
+                <Border Grid.Row="1" DataContext="{Binding Lower}" Style="{StaticResource LitBorder}" CornerRadius="0,0,8,8" />
+                <TextBlock x:Name="UpperText" DataContext="{Binding Upper}" Text="{Binding DataContext.UpperText, RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
+                           Style="{StaticResource LitText}" IsHitTestVisible="False" />
+                <TextBlock x:Name="LowerText" Grid.Row="1" DataContext="{Binding Lower}" Text="{Binding DataContext.LowerText, RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
+                           Style="{StaticResource LitText}" IsHitTestVisible="False" />
+                <!-- The metal lever, which points at the side that's on. -->
+                <Grid x:Name="Toggle" Grid.RowSpan="2" Width="11" HorizontalAlignment="Right" Margin="0,4,4,4" Visibility="Collapsed" IsHitTestVisible="False">
+                    <Border Background="{StaticResource Well}" CornerRadius="5.5" />
+                    <Ellipse x:Name="Bat" Width="11" Height="13" Fill="{StaticResource Metal}" VerticalAlignment="Center" />
+                </Grid>
+            </Grid>
+            <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" Margin="-10,1,-10,0" />
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsSwitch}" Value="True">
+                <Setter TargetName="Toggle" Property="Visibility" Value="Visible" />
+                <Setter TargetName="UpperText" Property="Margin" Value="0,0,14,0" />
+                <Setter TargetName="LowerText" Property="Margin" Value="0,0,14,0" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Upper.IsOn}" Value="True"><Setter TargetName="Bat" Property="VerticalAlignment" Value="Top" /></DataTrigger>
+            <DataTrigger Binding="{Binding Lower.IsOn}" Value="True"><Setter TargetName="Bat" Property="VerticalAlignment" Value="Bottom" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:LockPart}">
+        <Border x:Name="Pill" Width="{Binding Width}" Height="26" CornerRadius="4" BorderThickness="1.5" BorderBrush="{StaticResource Print}" Background="{StaticResource Well}"
+                ToolTip="The throttle doesn't report its lock. This is worked out from both levers giving exactly the same position as they move.">
+            <TextBlock x:Name="PillText" Text="{Binding Text}" Style="{StaticResource PartText}" />
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                <Setter TargetName="Pill" Property="Background" Value="{StaticResource Lit}" />
+                <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource LitLegend}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <ItemsPanelTemplate x:Key="Stacked"><Grid /></ItemsPanelTemplate>
+
+    <DataTemplate DataType="{x:Type vm:HatPart}">
+        <StackPanel Width="{Binding Width}">
+            <Viewbox>
+                <Grid Width="100" Height="100">
+                    <Ellipse x:Name="Cap" Margin="1" Fill="{StaticResource BlackCap}" Stroke="{StaticResource Edge}" StrokeThickness="2" />
+                    <ItemsControl ItemsSource="{Binding Sections}" ItemsPanel="{StaticResource Stacked}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Path Style="{StaticResource LitSection}" Data="M50,50 L32.78,8.43 A45,45 0 0 1 67.22,8.43 Z">
+                                    <Path.RenderTransform><RotateTransform Angle="{Binding Angle}" CenterX="50" CenterY="50" /></Path.RenderTransform>
+                                </Path>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- The screw in the middle. -->
+                    <Ellipse x:Name="Hub" Width="34" Height="34" Fill="{StaticResource BlackCap}" Stroke="{StaticResource Edge}" StrokeThickness="2" IsHitTestVisible="False" />
+                    <Path Data="M50,42 L57,46 V54 L50,58 L43,54 V46 Z" Fill="{StaticResource Well}" IsHitTestVisible="False" />
+                    <!-- The arrows, over every section's glow. -->
+                    <ItemsControl ItemsSource="{Binding Sections}" ItemsPanel="{StaticResource Stacked}" Focusable="False" IsHitTestVisible="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Width="100" Height="100" RenderTransformOrigin="0.5,0.5">
+                                    <Grid.RenderTransform><RotateTransform Angle="{Binding Angle}" /></Grid.RenderTransform>
+                                    <TextBlock Text="▲" FontSize="14" Style="{StaticResource LitText}" VerticalAlignment="Top" Margin="0,9,0,0" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Viewbox>
+            <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" Margin="0,1,0,0" />
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMetal}" Value="True">
+                <Setter TargetName="Cap" Property="Fill" Value="{StaticResource MetalCap}" />
+                <Setter TargetName="Cap" Property="Stroke" Value="{StaticResource Metal}" />
+                <Setter TargetName="Hub" Property="Fill" Value="{StaticResource Metal}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModePart}">
+        <StackPanel Width="{Binding Width}">
+            <Viewbox>
+                <Grid Width="100" Height="100">
+                    <Ellipse Margin="1" Fill="{StaticResource BlackCap}" Stroke="{StaticResource Print}" StrokeThickness="2" />
+                    <!-- The hardware calls the third position S1. -->
+                    <Path DataContext="{Binding First}" Style="{StaticResource LitSection}" Data="M50,50 L18.18,18.18 A45,45 0 0 1 81.82,18.18 Z" />
+                    <Path DataContext="{Binding Second}" Style="{StaticResource LitSection}" Data="M50,50 L81.82,18.18 A45,45 0 0 1 81.82,81.82 Z" />
+                    <Path DataContext="{Binding Third}" Style="{StaticResource LitSection}" Data="M50,50 L81.82,81.82 A45,45 0 0 1 18.18,81.82 Z" />
+                    <Ellipse Width="26" Height="26" Fill="{StaticResource BlackCap}" Stroke="{StaticResource Edge}" StrokeThickness="2" IsHitTestVisible="False" />
+                    <TextBlock DataContext="{Binding First}" Text="M1" FontSize="17" Style="{StaticResource LitText}" VerticalAlignment="Top" Margin="0,9,0,0" IsHitTestVisible="False" />
+                    <TextBlock DataContext="{Binding Second}" Text="M2" FontSize="17" Style="{StaticResource LitText}" HorizontalAlignment="Right" Margin="0,0,8,0" IsHitTestVisible="False" />
+                    <TextBlock DataContext="{Binding Third}" Text="S1" FontSize="17" Style="{StaticResource LitText}" VerticalAlignment="Bottom" Margin="0,0,0,9" IsHitTestVisible="False" />
+                </Grid>
+            </Viewbox>
+            <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" Margin="0,1,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:StickPart}">
+        <StackPanel Width="{Binding Width}">
+            <Grid Width="{Binding Width}" Height="{Binding Width}">
+                <Border DataContext="{Binding Press}" Style="{StaticResource Glow}" CornerRadius="12" />
+                <Border Background="{StaticResource Well}" CornerRadius="12" />
+                <Border x:Name="Pressed" Background="{StaticResource Lit}" CornerRadius="12" Visibility="Collapsed" />
+                <Ellipse Margin="5" Stroke="{StaticResource Print}" StrokeThickness="1.5" Opacity="0.7" />
+                <!-- Lines only 1 thick vanish at some window sizes. -->
+                <Rectangle Height="1.5" VerticalAlignment="Center" Margin="5,0" Fill="{StaticResource Print}" Opacity="0.7" />
+                <Rectangle Width="1.5" HorizontalAlignment="Center" Margin="0,5" Fill="{StaticResource Print}" Opacity="0.7" />
+                <Border BorderBrush="{StaticResource Edge}" BorderThickness="1.5" CornerRadius="12" />
+                <Canvas Visibility="{Binding IsKnown, Converter={StaticResource PartVisible}}">
+                    <Ellipse Width="{x:Static vm:StickPart.DotSize}" Height="{x:Static vm:StickPart.DotSize}" Canvas.Left="{Binding DotLeft}" Canvas.Top="{Binding DotTop}"
+                             Fill="White" Stroke="#04151F" StrokeThickness="2" />
+                </Canvas>
+                <!-- Only here to give the press a name and state for screen readers. -->
+                <TextBlock DataContext="{Binding Press}" Text=" " Style="{StaticResource LitText}" />
+            </Grid>
+            <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" Margin="0,1,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="-20,0">
+                <TextBlock Text="{Binding Across.Text, StringFormat='X {0}'}" Style="{StaticResource PartText}" AutomationProperties.Name="{Binding Across.Description}" />
+                <TextBlock Text="{Binding Along.Text, StringFormat='Y {0}'}" Style="{StaticResource PartText}" Margin="8,0,0,0" AutomationProperties.Name="{Binding Along.Description}" />
+            </StackPanel>
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Press.IsOn}" Value="True"><Setter TargetName="Pressed" Property="Visibility" Value="Visible" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:LeverPart}">
+        <StackPanel Width="{Binding Width}">
+            <Grid Height="{Binding Height}">
+                <Border CornerRadius="6" BorderThickness="1.5" BorderBrush="{StaticResource Edge}" Background="{StaticResource Well}" />
+                <Border Height="{Binding Fill}" VerticalAlignment="Bottom" CornerRadius="5" Background="{StaticResource LeverFill}">
+                    <!-- The metal edge of the lever. -->
+                    <Border Height="5" VerticalAlignment="Top" CornerRadius="2.5" Background="{StaticResource Metal}" />
+                </Border>
+                <!-- A mark every tenth of the travel. -->
+                <Rectangle Width="12" HorizontalAlignment="Right" Margin="0,1.5,3,1.5" IsHitTestVisible="False">
+                    <Rectangle.Fill>
+                        <DrawingBrush TileMode="Tile" Viewport="0,0,1,0.1">
+                            <DrawingBrush.Drawing>
+                                <DrawingGroup>
+                                    <GeometryDrawing Brush="Transparent" Geometry="M0,0 H10 V20 H0 Z" />
+                                    <GeometryDrawing Brush="{StaticResource Legend}" Geometry="M0,0 H10 V1.6 H0 Z M5,10 H10 V11.2 H5 Z" />
+                                </DrawingGroup>
+                            </DrawingBrush.Drawing>
+                        </DrawingBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+            </Grid>
+            <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" Margin="0,2,0,0" />
+            <TextBlock Text="{Binding Axis.Text}" Style="{StaticResource PartText}" AutomationProperties.Name="{Binding Axis.Description}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:DialPart}">
+        <StackPanel Width="{Binding Width}">
+            <Viewbox>
+                <Grid Width="60" Height="60">
+                    <Ellipse Fill="{StaticResource Well}" Stroke="{StaticResource Edge}" StrokeThickness="1" />
+                    <!-- Lit in segments, like the scale around the base's knobs. -->
+                    <Path Data="{Binding Ring}" Stroke="{StaticResource Lit}" StrokeThickness="8" StrokeDashArray="0.5 0.12" Effect="{StaticResource GlowEffect}" />
+                    <!-- Where the ring starts filling. -->
+                    <Rectangle Width="2" Height="10" VerticalAlignment="Top" Fill="{StaticResource Legend}" />
+                    <Ellipse x:Name="Knob" Margin="11" Fill="{StaticResource BlackCap}" Stroke="{StaticResource Edge}" StrokeThickness="1.5" />
+                    <!-- The knurled grip. -->
+                    <Ellipse x:Name="Knurl" Margin="11" Stroke="#59606A" StrokeThickness="4" StrokeDashArray="0.35 0.25" />
+                    <Grid Visibility="{Binding HasInset, Converter={StaticResource PartVisible}}">
+                        <Border DataContext="{Binding Inset}" Style="{StaticResource Glow}" Width="26" Height="26" CornerRadius="13" />
+                        <Border DataContext="{Binding Inset}" Style="{StaticResource LitBorder}" Width="26" Height="26" CornerRadius="13">
+                            <TextBlock Text="{Binding DataContext.InsetText, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Style="{StaticResource LitText}" />
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Viewbox>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="-12,1,-12,0">
+                <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" />
+                <TextBlock Text="{Binding Axis.Text}" Style="{StaticResource PartText}" Margin="4,0,0,0" AutomationProperties.Name="{Binding Axis.Description}" />
+            </StackPanel>
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasInset}" Value="True">
+                <Setter TargetName="Knob" Property="Fill" Value="{StaticResource Metal}" />
+                <Setter TargetName="Knurl" Property="Stroke" Value="#DDE1E5" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

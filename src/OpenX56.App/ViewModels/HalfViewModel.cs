@@ -7,24 +7,31 @@ public sealed class AxisRow(AxisField axis) : Observable
 {
     private double _fraction;
     private string _text = "–";
+    private bool _isKnown;
 
+    public string Name { get; } = axis.Name;
     public string Label { get; } = axis.Label;
     public double Fraction { get => _fraction; private set => Set(ref _fraction, value); }
-    public string Text { get => _text; private set => Set(ref _text, value); }
+    public string Text { get => _text; private set { if (Set(ref _text, value)) Notify(nameof(Description)); } }
+    public string Description => $"{Label}: {Text}";
+    public bool IsKnown { get => _isKnown; private set => Set(ref _isKnown, value); }
 
     public void Update(double? fraction)
     {
         Fraction = fraction ?? 0;
+        IsKnown = fraction is not null;
         Text = fraction is { } f ? $"{f * 100:0}%" : "–";
     }
 }
 
-public sealed class ButtonChip(int number, string? name) : Observable
+public sealed class ButtonChip(int number, string name) : Observable
 {
     private bool _isOn;
 
-    public string Label { get; } = name ?? $"Button {number}";
-    public string Description { get; } = name is null ? $"Button {number}: no known control" : $"Button {number}: {name}";
+    public int Number { get; } = number;
+    public string Label { get; } = name;
+    /// <summary>A direction of the POV hat isn't a numbered button, so its number is 0.</summary>
+    public string Description { get; } = number == 0 ? name : $"Button {number}: {name}";
     public string State => IsOn ? "On" : "Off";
 
     public bool IsOn
@@ -37,24 +44,28 @@ public sealed class ButtonChip(int number, string? name) : Observable
 /// <summary>Live input from the stick or the throttle.</summary>
 public sealed class HalfViewModel : Observable
 {
-    private string _status = "Connecting…", _hat = "";
+    private readonly LeverLock _lock = new();
+    private string _status = "Connecting…";
 
     public HalfViewModel(X56Unit unit)
     {
         var layout = ReportLayout.For(unit);
         Name = unit.ToString();
-        HasHat = layout.Hat is not null;
         Axes = [.. layout.Axes.Select(a => new AxisRow(a))];
-        Buttons = [.. layout.ButtonNames.Select((name, i) => new ButtonChip(i + 1, name))];
-        Hat = "–";
+        Buttons = [.. layout.ButtonNames.Select((name, i) => name is null ? null : new ButtonChip(i + 1, name)).OfType<ButtonChip>()];
+        Pov = layout.Hat is null ? [] : [.. new[] { "up", "right", "down", "left" }.Select(d => new ButtonChip(0, $"POV {d}"))];
+        Parts = ControlPicture.For(unit, name => Buttons.Single(b => b.Label == name), name => Axes.Single(a => a.Name == name), Pov);
     }
 
     public string Name { get; }
-    public bool HasHat { get; }
     public IReadOnlyList<AxisRow> Axes { get; }
+    /// <summary>Leaves out the buttons that no control is known for, such as the stick's 15 to 17.</summary>
     public IReadOnlyList<ButtonChip> Buttons { get; }
+    /// <summary>The POV hat's up, right, down and left. Two are on when it's pushed diagonally.</summary>
+    public IReadOnlyList<ButtonChip> Pov { get; }
+    /// <summary>What to draw, from back to front.</summary>
+    public IReadOnlyList<ControlPart> Parts { get; }
     public string Status { get => _status; private set => Set(ref _status, value); }
-    public string Hat { get => _hat; private set => Set(ref _hat, value); }
 
     public void Update(ControllerState? state, bool isConnected, string status)
     {
@@ -71,15 +82,21 @@ public sealed class HalfViewModel : Observable
             },
         };
         for (var i = 0; i < Axes.Count; i++) Axes[i].Update(state?.AxisFraction(i));
-        for (var i = 0; i < Buttons.Count; i++) Buttons[i].IsOn = state?.IsPressed(i + 1) == true;
-        Hat = state?.Hat switch
+        foreach (var button in Buttons) button.IsOn = state?.IsPressed(button.Number) == true;
+        if (Pov.Count > 0)
         {
-            null => "–",
-            HatDirection.UpRight => "Up and right",
-            HatDirection.DownRight => "Down and right",
-            HatDirection.DownLeft => "Down and left",
-            HatDirection.UpLeft => "Up and left",
-            var direction => direction.ToString()!,
-        };
+            var hat = state?.Hat ?? HatDirection.Centered;
+            Pov[0].IsOn = hat is HatDirection.Up or HatDirection.UpLeft or HatDirection.UpRight;
+            Pov[1].IsOn = hat is HatDirection.Right or HatDirection.UpRight or HatDirection.DownRight;
+            Pov[2].IsOn = hat is HatDirection.Down or HatDirection.DownLeft or HatDirection.DownRight;
+            Pov[3].IsOn = hat is HatDirection.Left or HatDirection.UpLeft or HatDirection.DownLeft;
+        }
+        if (Parts.OfType<LockPart>().FirstOrDefault() is { } lockPart)
+        {
+            if (state is null || !isConnected) _lock.Reset();
+            else _lock.Update(state.Axes[0], state.Axes[1], state.Layout.Axes[0].Maximum); // The left and right levers.
+            lockPart.State = _lock.State;
+        }
+        foreach (var part in Parts) part.Refresh();
     }
 }

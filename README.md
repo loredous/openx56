@@ -1,17 +1,49 @@
 # OpenX56
 
 An open-source utility for the Saitek/Logitech X56 HOTAS on Windows. It diagnoses problems and shows live
-input, and can set the lighting color. Beyond plain reads, only these send anything to the X56: `rgb --send` and the
-app's Set buttons, which set the lighting color, `config --request` and the app's Read settings button, which
-ask for axis settings, and `config --set ... --send`, which changes them.
+input, and can set the lighting color and how each axis responds. Beyond plain reads, only these send anything to the X56:
+`rgb --send` and the app's Lighting buttons, which set the lighting color, `config --request` and
+choosing an axis in the app, which ask for its settings, `config --set ... --send` and the app's Apply button, which change them, and
+`config --finish`, which sends one undocumented message.
 
 ## App
 
     dotnet run --project src/OpenX56.App
 
-The app shows live input, sets the lighting color, shows the axis settings and runs the same checks as `doctor`. It
-sends a color only when you choose a Set button, and asks for axis settings only when you choose Read settings. It
-refuses to do either while the Logitech profiler is running. It can't change axis settings.
+The app shows live input, sets the lighting color, changes how each axis responds and runs the same checks as `doctor`. It
+refuses to send anything while the Logitech profiler is running.
+
+The Live input tab draws both halves as the pilot sees them, with every button, hat, switch and axis lighting up or moving as it's
+used. Hats have eight sections: the POV reports eight directions itself, and the others press two of their four buttons for a diagonal.
+The layout follows photos of a real X56, and the controls on the front of the stick are
+drawn beside it. The throttle doesn't report whether its levers are locked
+together, so the app works it out: locked levers gave exactly the same number at every step in our recordings, and separate ones didn't.
+We have no recording of unlocked levers moved together by hand. The third mode position, M3 in our lists, is labelled S1 on the hardware.
+
+On the Axis settings tab, choose an axis to read its settings and open its page:
+
+- **The graph** shows the curve for the settings on screen, and a dashed line for the stored ones when they differ.
+- **The level line** is the position the X56 is reporting now. It isn't adjusted to match the curve, so it only follows new settings
+  once they're applied. The X56 reports changes only, so an idle axis may have no line until you move it.
+- **Settings:** the profile, deadband, input and output saturation, and curvature. The stored center is part of the calibration,
+  so it can't be changed.
+- **Presets** fill in the settings. You can save your own, and use them on any axis. Each is a JSON file in
+  `Documents\OpenX56\Presets`; delete the file to remove the preset.
+- **Nothing is sent until you choose Apply.** That uses the same steps and backups as `config --send` below, and the window can't be
+  closed until it has finished.
+
+Axes with changes that haven't been applied are highlighted in the list. The app asks before leaving the tab or closing the window
+while there are any.
+
+The mini-sticks are listed with a live view, but have no settings to change. Neither the protocol notes nor our recordings show any
+stored in the X56. Logitech's Windows driver has a separate deadzone for them, which its
+[release notes](https://support.logi.com/hc/en-in/articles/360025130494-X56-Space-Flight-H-O-T-A-S-Software) say is changed through
+Game Controllers in Windows. We sent one read request for the mini-stick X axis (`0B 02 00 33`) to a stick at revision 0014. Windows accepted it, but no reply arrived
+in 4 seconds. All nine documented axes do reply, so this suggests that nothing is stored, but one unanswered request doesn't prove it.
+The throttle's mini-stick and the Y axes haven't been asked.
+
+Changing a deadband from the app has been confirmed to work on one X56, with an earlier version of this tab. Other saturations, and
+curvatures and profiles that an axis didn't already have, haven't been tried on a real X56 yet.
 
 ## Commands
 
@@ -86,15 +118,17 @@ notes describe, high byte first, and both halves kept sending normal input. All 
 The app's Read settings button returned the same values on that X56.
 
 The setting names come from the notes; we haven't compared them with the Logitech profiler. The mini-sticks have no
-documented settings.
+documented settings (see App above).
 
 ## Changing axis settings (experimental)
 
     dotnet run --project src/OpenX56.Cli -- config --device throttle --axis Dial --set xsat=1000,ysat=1000,deadband=100,curvature=500,profile=S,center=0 --dry-run
 
-This prints everything that would change an axis, and sends nothing. So far only the deadband can be changed, and only on
-the throttle's levers (`X` and `Y`) and four rotaries (`Z`, `Rz`, `Slider` and `Dial`), and the stick's `X`, `Y` and `Rz` (twist). `--set` needs all six values because the
-change replaces them all, including the stored center.
+This prints everything that would change an axis, and sends nothing. It works for the
+throttle's levers (`X` and `Y`) and four rotaries (`Z`, `Rz`, `Slider` and `Dial`), and the stick's `X`, `Y` and `Rz` (twist). `--set`
+needs all six values because the change replaces them all, but the stored center can't be changed. Some combinations are refused
+because they'd make an axis useless: the deadband can be up to 900, `ysat` must be at least 100, and `xsat` must be at least 50 more
+than the deadband.
 
 - The settings message has the same layout as the reply to a request, apart from its command byte. That was checked against
   the replies from all nine axes, and the throttle stores what it's sent (see below).
@@ -131,7 +165,25 @@ Found on one throttle (revision 0015), for the right base rotary only, before Op
 - After the tests, all nine axes had their original settings.
 - The throttle sometimes misses a read: once straight after a change, and once while its rotary was being turned.
 
-Not tested: the other three rotaries. The app can't change axis settings.
+Not tested: a deadband with OpenX56's normal tables on the other three rotaries.
+
+### The table decides, not the settings
+
+The axis follows its response table, and the stored settings only describe it. That includes the profile and the deadband.
+**Confirmed on one throttle (revision 0015), for the upper handle rotary,** by sending tables that disagreed with the settings:
+
+| Table | Stored settings | What the rotary reported |
+|---|---|---|
+| Flat across the middle half | J, deadband 0 | Exactly the table's 129 positions |
+| No deadband | S, deadband 500 | All 256 positions |
+
+So the profile is only a choice of curve. With **S** the deadband is in the middle, and with **J** it's at the start. OpenX56 keeps the
+axis's profile and stores settings that match its table, so that the Logitech profiler shows the right thing. The J shape was
+recorded for a lever only; OpenX56 uses the same one for rotaries. Saturation and curvature weren't tested this way.
+
+Because the table decides, OpenX56 can use any curve, not just the recorded ones. It uses the recorded formula for every curvature. All
+the recordings had a saturation of 1000, so the meaning of the others is OpenX56's own choice: `xsat` is where in the travel the highest
+position is reached, and `ysat` is the furthest position reported. The Logitech profiler may draw them differently.
 
 ### The missing step: a response table
 
@@ -168,8 +220,6 @@ A third recording, of the stick's twist axis, used curvature 800 and deadbands o
 - Its stored center is 0, and the table is centered on the middle of the travel.
 - The same formula, unchanged, comes within 4 of 4095 positions of both tables, so it holds at two curvatures so far.
 
-OpenX56 can change the deadband of the stick's X and Y at curvature 586, and of its twist (`Rz`) at curvature 800.
-
 **Confirmed on one stick (revision 0014), for twist:** a deadband of 150, then 0, each took about 2 seconds. Every position reported while
 twisting from end to end was in the table just sent, and many weren't in the other one. All nine axes had their original stored settings afterwards.
 
@@ -182,8 +232,6 @@ A fourth recording, of the throttle's left lever (`X`), used curvature 500, prof
 - The rest is a straight line to the end. OpenX56's own tables are within 2 of 1023 positions of both recorded ones.
 - Both levers reported almost the same positions throughout, even while only the left one had a deadband, because they were probably
   locked together (see below).
-
-OpenX56 can change the deadband of both levers, at curvature 500 and profile J.
 
 **Confirmed on one throttle (revision 0015), for both levers:** each got a deadband of 150, then 0, while both were moving separately. Every
 position the changed lever reported was in the table just sent, and the other lever kept its own table. Each change took about 1.6 seconds,
@@ -218,7 +266,7 @@ They are defined in `src/OpenX56.Core/Input/ReportLayout.cs`. Still unknown:
 
 - Throttle buttons 28 and 29 are the K1 rocker, but which direction is which hasn't been recorded.
 - Stick buttons 15 to 17 are declared by the device, but no physical control was found for them. Button 15 has since been
-  seen staying on. They may mirror the throttle's M1 to M3 mode dial, but that hasn't been tested.
+  seen staying on. They may mirror the throttle's M1 to M3 mode dial, but that hasn't been tested. The app leaves them out; `monitor` still shows them.
 
 ## Tests
 

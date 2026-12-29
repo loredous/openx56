@@ -68,7 +68,7 @@ public class AxisChangerTests
         Assert.Equal(ChangeOutcome.NotSent, (await Change(New with { Curvature = 1001 })).Outcome);
         Assert.Equal(ChangeOutcome.NotSent, (await Change(New, ReportLayout.Stick.Axes.Single(a => a.Usage == 0x33))).Outcome);
         Assert.Equal(ChangeOutcome.NotSent, (await Change(New, ReportLayout.Stick.Axes[0])).Outcome);
-        Assert.Equal(ChangeOutcome.NotSent, (await Change(New with { Curvature = 600 })).Outcome);
+        Assert.Equal(ChangeOutcome.NotSent, (await Change(New with { YSaturation = 99 })).Outcome);
         Assert.Empty(_steps); // Bad requests don't even read.
 
         Assert.Contains("calibration", (await Change(New with { HallZero = 5 })).Message);

@@ -4,7 +4,7 @@ using OpenX56.Core.Input;
 namespace OpenX56.Core.Configuration;
 
 /// <summary>An axis's stored settings. Saturation, deadband and curvature run from 0 to 1000.</summary>
-/// <param name="Profile">The notes call 1 "J" and 0 "S", probably the curve shape.</param>
+/// <param name="Profile">1 is "J", where the curve starts at one end, and 0 is "S", where it starts in the middle.</param>
 /// <param name="HallZero">The stored center position of a Hall-effect axis; 0 on other axes.</param>
 public sealed record AxisConfiguration(
     int XSaturation, int YSaturation, int Deadband, int Curvature, byte Profile, int HallZero);

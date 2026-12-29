@@ -135,22 +135,6 @@ public class ResponseTableTests
         Assert.Equal([0x01, 0x01], plan.Finish.Bytes.Take(2));
     }
 
-    [Fact]
-    public void Stick_refuses_settings_we_have_no_recording_for()
-    {
-        Assert.Null(ResponseTable.FindProblem(StickX, StickDefault));
-        Assert.Null(ResponseTable.FindProblem(StickY, StickDefault with { HallZero = 31434 }));
-        Assert.Null(ResponseTable.FindProblem(Twist, TwistDefault));
-        Assert.NotNull(ResponseTable.FindProblem(Twist, TwistDefault with { Curvature = 586 }));
-        Assert.NotNull(ResponseTable.FindProblem(Twist, TwistDefault with { HallZero = 2048 }));
-        Assert.NotNull(ResponseTable.FindProblem(Twist, TwistDefault with { Profile = 1 }));
-        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { Curvature = 500 }));
-        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { Profile = 1 }));
-        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { Deadband = 901 }));
-        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { HallZero = 0 }));
-        Assert.NotNull(ResponseTable.FindProblem(Throttle("X"), StickDefault)); // A lever.
-    }
-
     // Profile J, as the levers had originally.
     private static readonly AxisConfiguration LeverDefault = new(1000, 1000, 0, 500, 1, 0);
 
@@ -196,17 +180,6 @@ public class ResponseTableTests
         Assert.Equal([0x01, 0x01], plan.Finish.Bytes.Take(2));
     }
 
-    [Fact]
-    public void Lever_refuses_settings_we_have_no_recording_for()
-    {
-        var lever = Throttle("X");
-        Assert.Null(ResponseTable.FindProblem(lever, LeverDefault));
-        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { Profile = 0 }));
-        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { HallZero = 1 }));
-        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { Curvature = 586 }));
-        Assert.NotNull(ResponseTable.FindProblem(lever, LeverDefault with { Deadband = 901 }));
-    }
-
     [Theory]
     [InlineData("Z")]
     [InlineData("Rz")]
@@ -225,16 +198,66 @@ public class ResponseTableTests
     }
 
     [Fact]
-    public void Refuses_what_we_cannot_build_yet()
+    public void Refuses_settings_that_would_make_an_axis_useless()
     {
         var dial = Throttle("Dial");
-        Assert.NotNull(ResponseTable.FindProblem(ReportLayout.Stick.Axes[0], Default));
-        Assert.NotNull(ResponseTable.FindProblem(Throttle("X"), Default));
-        Assert.NotNull(ResponseTable.FindProblem(Throttle("Rx"), Default));
-        Assert.NotNull(ResponseTable.FindProblem(dial, Default with { Curvature = 501 }));
-        Assert.NotNull(ResponseTable.FindProblem(dial, Default with { XSaturation = 999 }));
+        Assert.NotNull(ResponseTable.FindProblem(Throttle("Rx"), Default)); // A mini-stick.
         Assert.NotNull(ResponseTable.FindProblem(dial, Default with { Deadband = 901 }));
-        Assert.NotNull(ResponseTable.FindProblem(dial, Default with { Deadband = 1, Profile = 1 }));
-        Assert.Null(ResponseTable.FindProblem(dial, Default with { Profile = 1 })); // Restores an original J axis.
+        Assert.NotNull(ResponseTable.FindProblem(dial, Default with { XSaturation = 49 }));
+        Assert.NotNull(ResponseTable.FindProblem(dial, Default with { YSaturation = 99 }));
+        Assert.NotNull(ResponseTable.FindProblem(dial, Default with { Curvature = 1001 }));
+        Assert.NotNull(ResponseTable.FindProblem(dial, Default with { Deadband = 500, XSaturation = 549 }));
+        Assert.Null(ResponseTable.FindProblem(dial, Default with { Deadband = 500, XSaturation = 550, YSaturation = 100 }));
+        // The stored center only matters when the curve starts there.
+        Assert.NotNull(ResponseTable.FindProblem(StickX, StickDefault with { HallZero = 0 }));
+        Assert.Null(ResponseTable.FindProblem(StickX, StickDefault with { HallZero = 0, Profile = 1 }));
+    }
+
+    [Fact]
+    public void Every_axis_takes_any_curve_without_going_backwards_or_out_of_range()
+    {
+        var axes = ReportLayout.Stick.Axes.Concat(ReportLayout.Throttle.Axes).Where(AxisMessages.IsDocumented);
+        foreach (var axis in axes)
+            foreach (byte profile in new byte[] { 0, 1 })
+                foreach (var (x, y, deadband, curvature) in new[] { (1000, 1000, 0, 0), (1000, 1000, 0, 1000), (600, 700, 200, 300), (950, 100, 900, 800), (50, 1000, 0, 500) })
+                {
+                    var settings = new AxisConfiguration(x, y, deadband, curvature, profile, axis.BitSize == 16 ? 31762 : 0);
+                    var bytes = ResponseTable.Build(axis, settings);
+                    var table = axis.BitSize == 8 ? [.. bytes.Select(b => (int)b)] : BuildStick(axis, settings);
+                    Assert.Equal(axis.Maximum + 1, table.Length);
+                    for (var i = 1; i < table.Length; i++)
+                        if (table[i] < table[i - 1]) Assert.Fail($"{axis.Label} goes backwards at {i} with {settings}.");
+                    var low = profile == 1 ? 0 : axis.Maximum * (1000 - y) / 2000.0;
+                    var high = profile == 1 ? axis.Maximum * y / 1000.0 : axis.Maximum * (1000 + y) / 2000.0;
+                    Assert.InRange(table[0], low - 2, low + 2);
+                    Assert.InRange(table[^1], high - 2, high + 2);
+                }
+    }
+
+    [Fact]
+    public void Input_saturation_reaches_the_end_early_and_curvature_bends_the_right_way()
+    {
+        var lever = Throttle("X");
+        double At(AxisConfiguration settings, double x) => ResponseTable.Position(lever, settings, x * 1023) / 1023;
+        Assert.Equal(1, At(LeverDefault with { XSaturation = 800 }, 0.8), 6);
+        Assert.True(At(LeverDefault with { XSaturation = 800 }, 0.79) < 1);
+        Assert.Equal(0.5, At(LeverDefault, 0.5), 6);
+        Assert.True(At(LeverDefault with { Curvature = 750 }, 0.25) < 0.25); // Gentler at first.
+        Assert.True(At(LeverDefault with { Curvature = 250 }, 0.25) > 0.25); // Quicker at first.
+        Assert.Equal(0.6, At(LeverDefault with { YSaturation = 600 }, 1), 6);
+    }
+
+    [Fact]
+    public void Rotary_deadband_is_at_the_start_with_profile_J()
+    {
+        var rotary = Throttle("Z");
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => (byte)i), ResponseTable.Build(rotary, Default with { Profile = 1 }));
+        for (var deadband = 0; deadband <= ResponseTable.MaximumDeadband; deadband++)
+        {
+            var table = ResponseTable.Build(rotary, Default with { Deadband = deadband, Profile = 1 });
+            Assert.Equal((256, 0, 255), (table.Length, table[0], table[255]));
+            Assert.All(table.Zip(table.Skip(1)), pair => Assert.True(pair.First <= pair.Second));
+            Assert.InRange(table.Count(v => v == 0), 255 * deadband / 1000 + 1, 255 * deadband / 1000 + 11);
+        }
     }
 }

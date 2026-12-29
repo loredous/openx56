@@ -4,104 +4,92 @@ using OpenX56.Core.Input;
 namespace OpenX56.Core.Configuration;
 
 /// <summary>
-/// The table that makes an axis's settings take effect: the position to report for each physical position.
-/// USB recordings of the Logitech profiler revealed it; see the README.
+/// The position to report for each physical position. The axis follows this table alone; its stored settings only describe it.
+/// USB recordings of the Logitech profiler revealed the table and its curve; see the README. The recordings all had a
+/// saturation of 1000, so what saturation does here is our own choice.
 /// </summary>
 public static class ResponseTable
 {
     /// <summary>The length in bytes: one byte per entry for a rotary, and two for the others.</summary>
     public const int RotaryLength = 256, StickLength = 65536 * 2, TwistLength = 4096 * 2, LeverLength = 1024 * 2;
-    public const int MaximumDeadband = 900;
-    private const int DefaultSaturation = 1000, RotaryCurvature = 500, StickCurvature = 586, TwistCurvature = 800;
+    /// <summary>These limits keep an axis usable: a control that never moves would look broken.</summary>
+    public const int MaximumDeadband = 900, MinimumTravel = 50, MinimumYSaturation = 100;
 
     private static bool IsRotary(AxisField axis) => axis.BitSize == 8 && AxisMessages.IsDocumented(axis);
     private static bool IsStickXOrY(AxisField axis) => axis is { BitSize: 16, Usage: 0x30 or 0x31 };
     private static bool IsTwist(AxisField axis) => axis is { BitSize: 12, Usage: 0x35 };
     private static bool IsLever(AxisField axis) => axis is { BitSize: 10, Usage: 0x30 or 0x31 };
 
-    /// <returns>Null when we know how to build a table for these settings.</returns>
+    /// <returns>Null when we can build a table for these settings.</returns>
     public static string? FindProblem(AxisField axis, AxisConfiguration settings)
     {
-        bool stick = IsStickXOrY(axis), twist = IsTwist(axis), lever = IsLever(axis);
-        if (!stick && !twist && !lever && !IsRotary(axis))
-            return $"Only the stick's X, Y and twist and the throttle's levers and four rotaries can be changed so far, not {axis.Label}.";
-        // These are the only values we have recorded tables for.
-        var curvature = stick ? StickCurvature : twist ? TwistCurvature : RotaryCurvature;
-        if (settings.XSaturation != DefaultSaturation || settings.YSaturation != DefaultSaturation || settings.Curvature != curvature)
-            return $"Only the deadband can be changed so far. For {axis.Label}, saturation must be {DefaultSaturation} and curvature {curvature}.";
-        if (settings.Deadband is < 0 or > MaximumDeadband) return $"The deadband must be from 0 to {MaximumDeadband}.";
-        // Profile S puts the deadband in the middle. J puts it at the start, which we've only seen on a lever.
-        if (lever) return settings is { Profile: 1, HallZero: 0 } ? null : "A lever needs profile J and a stored center of 0.";
-        if (settings.Profile != 0 && (stick || twist || settings.Deadband != 0)) return "This needs profile S.";
-        if (stick && settings.HallZero is < 0x4000 or > 0xBFFF) return $"The stored center, {settings.HallZero}, is too far from the middle.";
-        if (twist && settings.HallZero != 0) return "Twist needs a stored center of 0.";
+        if (!IsStickXOrY(axis) && !IsTwist(axis) && !IsLever(axis) && !IsRotary(axis)) return $"{axis.Label} can't be changed.";
+        if (FindShapeProblem(settings) is { } problem) return problem;
+        if (UsesStoredCenter(axis, settings) && settings.HallZero is < 0x4000 or > 0xBFFF)
+            return $"The stored center, {settings.HallZero}, is too far from the middle.";
         return null;
     }
+
+    /// <summary>Checks everything except the stored center, which belongs to one particular axis.</summary>
+    public static string? FindShapeProblem(AxisConfiguration settings) =>
+        AxisChange.FindProblem(settings with { HallZero = 0 }) ?? settings switch
+        {
+            { Deadband: > MaximumDeadband } => $"The deadband can't be more than {MaximumDeadband / 10}%.",
+            { YSaturation: < MinimumYSaturation } => $"The output saturation can't be less than {MinimumYSaturation / 10}%.",
+            _ when settings.XSaturation - settings.Deadband < MinimumTravel
+                => $"The input saturation must be at least {MinimumTravel / 10} percentage points more than the deadband.",
+            _ => null,
+        };
 
     public static byte[] Build(AxisField axis, AxisConfiguration settings)
     {
         if (FindProblem(axis, settings) is { } problem) throw new ArgumentException(problem, nameof(settings));
-        return IsRotary(axis) ? BuildRotary(settings.Deadband)
-            : IsLever(axis) ? BuildLever(axis.Maximum, settings.Deadband)
-            : IsTwist(axis) ? BuildCurve(axis.Maximum, axis.Maximum / 2.0, axis.Maximum / 2.0, settings) // Its center isn't stored.
-            : BuildCurve(axis.Maximum, settings.HallZero, axis.Maximum / 2, settings);
-    }
-
-    /// <summary>A straight line from end to end, with a flat middle as wide as the deadband.</summary>
-    private static byte[] BuildRotary(int deadband)
-    {
-        // Whole numbers keep the result exact. Distances from the center are doubled, because it lies at 127.5.
-        const int full = RotaryLength - 1;
-        var range = 1000 - deadband;
-        var table = new byte[RotaryLength];
-        for (var i = 0; i < table.Length; i++)
-        {
-            var distance = 2 * i - full;
-            var beyond = Math.Max(0, Math.Abs(distance) * 1000 - full * deadband);
-            var position = (double)(full * range + Math.Sign(distance) * beyond) / (2 * range);
-            table[i] = (byte)Math.Floor(position);
-        }
-        return table;
-    }
-
-    /// <summary>Flat at 0 for the deadband, then a straight line to the end. Entries are big-endian.</summary>
-    private static byte[] BuildLever(int full, int deadband)
-    {
-        var table = new byte[(full + 1) * 2];
+        int full = axis.Maximum, size = EntrySize(axis);
+        var table = new byte[(full + 1) * size];
         for (var i = 0; i <= full; i++)
         {
-            // Whole numbers keep the result exact.
-            var position = Math.Max(0, i * 1000 - full * deadband) / (1000 - deadband);
-            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(i * 2), (ushort)position);
+            // Round down like the profiler, without letting a tiny calculation error lose a whole step.
+            var position = (int)Math.Floor(Position(axis, settings, i) + 1e-9);
+            if (size == 1) table[i] = (byte)position;
+            else BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(i * 2), (ushort)position);
         }
         return table;
     }
 
-    /// <summary>A curve on each side of the center, starting where the deadband ends. Entries are big-endian.</summary>
-    /// <param name="full">The highest position.</param>
-    /// <param name="center">The physical position at rest.</param>
-    /// <param name="middle">What to report there, before rounding down.</param>
-    private static byte[] BuildCurve(int full, double center, double middle, AxisConfiguration settings)
+    /// <summary>The exact position to report for one physical position, before rounding. Both run from 0 to the axis's maximum.</summary>
+    public static double Position(AxisField axis, AxisConfiguration settings, double physical)
     {
-        double deadband = settings.Deadband / 1000.0, bend = settings.Curvature / 1000.0;
-        var table = new byte[(full + 1) * 2];
-        for (var i = 0; i <= full; i++)
+        double full = axis.Maximum, reach = settings.YSaturation / 1000.0;
+        // Profile J runs one way, from the start.
+        if (settings.Profile == 1) return full * reach * Output(physical / full);
+
+        // Profile S has a curve on each side of the center. Only stick X and Y store where that is.
+        var usesStored = UsesStoredCenter(axis, settings);
+        double center = usesStored ? settings.HallZero : full / 2, middle = usesStored ? axis.Maximum / 2 : full / 2;
+        return physical < center
+            ? middle - middle * reach * Output((center - physical) / center)
+            : middle + (full - middle) * reach * Output((physical - center) / (full - center));
+
+        double Output(double distance)
         {
-            var distance = i < center ? (center - i) / center : (i - center) / (full - center);
-            var output = distance <= deadband ? 0 : Curve((distance - deadband) / (1 - deadband), bend);
-            var position = i < center ? middle - middle * output : middle + (full - middle) * output;
-            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(i * 2), (ushort)Math.Floor(position));
+            // In thousandths, because those are exact.
+            var travelled = (distance * 1000 - settings.Deadband) / (settings.XSaturation - settings.Deadband);
+            return travelled <= 0 ? 0 : Curve(travelled, settings.Curvature / 1000.0);
         }
-        return table;
     }
+
+    private static int EntrySize(AxisField axis) => IsRotary(axis) ? 1 : 2;
+
+    private static bool UsesStoredCenter(AxisField axis, AxisConfiguration settings) => IsStickXOrY(axis) && settings.Profile == 0;
 
     /// <summary>
-    /// The Logitech profiler's curve, from 0 at the center to 1 at the end. It's half of a cubic B-spline whose
-    /// control points are the center, both ends, and (bend, 1 - bend) on each side.
+    /// The Logitech profiler's curve, from 0 to 1. It's half of a cubic B-spline whose control points are the start, both
+    /// ends, and (bend, 1 - bend) on each side. A bend of 0.5 is a straight line, and more is gentler near the start.
     /// </summary>
     private static double Curve(double input, double bend)
     {
         if (input >= 1) return 1;
+        if (bend == 0.5) return input;
         // The curve gives both input and output for a parameter t, so search for the t that gives this input.
         double low = 0, high = 1;
         for (var i = 0; i < 40; i++)
