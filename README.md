@@ -45,7 +45,18 @@ Confirmed on one X56 (stick revision 0014, throttle revision 0015):
 - The "finish" message that the notes send afterwards wasn't needed on either half.
 - Both halves keep their color when unplugged.
 
-Not tested: mixed colors and brightness levels, and red and blue on the throttle.
+Not confirmed: how accurate mixed colors and brightness levels are.
+
+#### The tested throttle's red light stays on
+
+This is most likely a hardware fault in that one throttle, not a problem with the color message:
+
+- Black shows red, blue shows purple and dim green (`#002000`) shows orange. Full green still looks green.
+- Black and full red look the same, so the red value makes no visible difference.
+- Unplugging the throttle didn't help, and the Logitech profiler also shows purple when set to blue.
+- The stick shows blue correctly with the same message.
+
+If your throttle does the same, try blue in the Logitech profiler. If that's purple too, OpenX56 can't fix it.
 
 ## Reading axis settings (experimental)
 
