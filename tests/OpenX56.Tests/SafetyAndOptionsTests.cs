@@ -19,14 +19,16 @@ public class SafetyAndOptionsTests
         .SelectMany(a => a.GetTypes()).SelectMany(t => t.GetMethods(AllMembers));
 
     [Fact]
-    public void The_only_device_write_api_is_SetFeature()
+    public void The_only_device_write_apis_are_the_known_ones()
     {
         var imports = AllMethods
             .Select(m => m.GetCustomAttribute<DllImportAttribute>()?.EntryPoint)
             .OfType<string>().ToList();
 
         Assert.Contains("CreateFileW", imports); // Proves the scan finds imports at all.
-        Assert.Equal(["HidD_SetFeature"], imports.Where(i => DeviceWriteApis.Any(w => i.StartsWith(w, StringComparison.OrdinalIgnoreCase))));
+        // Of the WinUSB functions, only WritePipe sends our data.
+        Assert.Equal(["HidD_SetFeature", "WinUsb_Free", "WinUsb_Initialize", "WinUsb_QueryPipe", "WinUsb_SetPipePolicy", "WinUsb_WritePipe"],
+            imports.Where(i => DeviceWriteApis.Any(w => i.StartsWith(w, StringComparison.OrdinalIgnoreCase))).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -37,14 +39,25 @@ public class SafetyAndOptionsTests
         Assert.True(write.IsPrivate);
         Assert.True(send.IsPrivate);
         Assert.Equal(["SendFeature"], Callers(write));
-        Assert.Equal([nameof(HidDevice.RequestAxis), nameof(HidDevice.SendColor)], Callers(send).Order());
+        Assert.Equal(["ChangeAxis", nameof(HidDevice.RequestAxis), nameof(HidDevice.SendColor), nameof(HidDevice.SendFinish)], Callers(send).Order());
+
+        // Settings can only be changed through AxisChanger, which saves the old ones first.
+        var change = typeof(HidDevice).GetMethod("ChangeAxis", AllMembers)!;
+        Assert.True(change.IsAssembly);
+        Assert.Equal(["SendToDevice"], Callers(change));
+
+        var bulk = change.Module.GetType("OpenX56.Core.Windows.BulkConnection")!;
+        Assert.False(bulk.IsPublic);
+        Assert.Equal(["WriteTable"], Callers(bulk.GetMethod("WinUsb_WritePipe", AllMembers)!));
+        Assert.Equal(["ChangeAxis"], Callers(bulk.GetMethod("WriteTable", AllMembers)!));
     }
 
     private static IEnumerable<string> Callers(MethodInfo target)
     {
-        byte[] call = [0x28, .. BitConverter.GetBytes(target.MetadataToken)]; // The IL "call" instruction.
+        var token = BitConverter.GetBytes(target.MetadataToken);
+        byte[] call = [0x28, .. token], callVirtual = [0x6F, .. token]; // The IL "call" and "callvirt" instructions.
         return AllMethods.Where(m => m.Module == target.Module)
-            .Where(m => m.GetMethodBody()?.GetILAsByteArray() is { } il && il.AsSpan().IndexOf(call) >= 0)
+            .Where(m => m.GetMethodBody()?.GetILAsByteArray() is { } il && (il.AsSpan().IndexOf(call) >= 0 || il.AsSpan().IndexOf(callVirtual) >= 0))
             .Select(m => m.Name);
     }
 

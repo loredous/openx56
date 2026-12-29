@@ -4,6 +4,9 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Captures\*.txt" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\OpenX56.Cli\OpenX56.Cli.csproj" />
     <ProjectReference Include="..\..\src\OpenX56.App\OpenX56.App.csproj" />
     <Using Include="Xunit" />

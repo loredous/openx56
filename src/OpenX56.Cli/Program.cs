@@ -130,8 +130,13 @@ static void PrintHelp(TextWriter output) => output.WriteLine("""
       --read [--device <half>]       Ask for the first axis's settings (changes nothing)
       --device <half> --axis <name> --dry-run
                                      Show the bytes that would request one axis's settings
+      --device <half> --axis <name> --set <values> --dry-run
+                                     Show the bytes that would change its settings
+      --device <half> --axis <name> --set <values> --send
+                                     Change its settings, after saving the old ones (experimental)
       --device <half> --axis <name> --request
                                      Send that request and show the reply
+      --device <half> --finish       Send the undocumented "finish" message once (experimental)
 
     Exit codes: 0 = OK, 1 = problem found, 2 = invalid command
     """);

@@ -17,12 +17,15 @@ public sealed record HidInterface(string Path, X56Unit Unit, ushort UsagePage, u
 
 /// <summary>
 /// Finds and reads X56 HID interfaces. Only
-/// <see cref="SendColor"/> and <see cref="RequestAxis"/> send it anything. HidP_* calls work on memory, not the device.
+/// <see cref="SendColor"/>, <see cref="RequestAxis"/>, <see cref="SendFinish"/> and <see cref="ChangeAxis"/> send it anything. HidP_* calls work on memory, not the device.
 /// </summary>
 public static class HidDevice
 {
     private const uint MetadataOnly = 0, GenericRead = 0x80000000, ShareReadWrite = 3, OpenExisting = 3, Overlapped = 0x40000000;
     private const int HidpSuccess = 0x00110000, CapsSize = 72;
+
+    // The Logitech profiler also pauses between steps, for 4 to 70 ms.
+    private static readonly TimeSpan StepDelay = TimeSpan.FromMilliseconds(20);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint creation, uint flags, nint template);
@@ -93,6 +96,32 @@ public static class HidDevice
     /// the message that does. The answer arrives as an input report.
     /// </summary>
     public static void RequestAxis(HidInterface device, AxisField axis) => SendFeature(device, AxisMessages.Request(axis));
+
+    /// <summary>Sends the fixed <see cref="AxisChange.Finish"/> message to one half, once.</summary>
+    public static void SendFinish(HidInterface device) => SendFeature(device, AxisChange.Finish);
+
+    /// <summary>
+    /// Changes how one axis responds, in the same order as the Logitech profiler. Only <see cref="AxisChanger"/> should call this, because it saves the
+    /// old settings first.
+    /// </summary>
+    internal static void ChangeAxis(HidInterface device, AxisField axis, AxisConfiguration settings)
+    {
+        var plan = AxisChange.Build(axis, settings);
+        // Open this first, so that nothing is sent if the table can't be.
+        using var bulk = new BulkConnection(device.Unit);
+        SendFeature(device, plan.Start);
+        Thread.Sleep(StepDelay);
+        bulk.WriteTable(plan.Table);
+        Thread.Sleep(StepDelay);
+        SendFeature(device, plan.End);
+        Thread.Sleep(StepDelay);
+        SendFeature(device, plan.Settings);
+        Thread.Sleep(StepDelay);
+        SendFeature(device, plan.Finish);
+    }
+
+    /// <summary>Checks whether Windows lists the interface that receives tables. The device isn't contacted.</summary>
+    public static bool CanReceiveTables(X56Unit unit) => BulkConnection.Find(unit) is not null;
 
     /// <returns>The whole buffer, because the notes describe data beyond the length that the device declares.</returns>
     private static byte[] ReadFeature(HidInterface device, byte reportId)

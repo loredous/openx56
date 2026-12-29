@@ -14,7 +14,9 @@ internal static class ConfigCommand
     {
         ConfigAction.Read => ReadFirstAxis(options.Unit),
         ConfigAction.Request => await RequestAsync(options.Unit!.Value, options.Axis!, cancel),
-        _ => Preview(options.Unit!.Value, options.Axis!),
+        ConfigAction.Change => await ChangeAsync(options.Unit!.Value, options.Axis!, options.NewSettings!),
+        ConfigAction.Finish => Finish(options.Unit!.Value),
+        _ => Preview(options.Unit!.Value, options.Axis!, options.NewSettings),
     };
 
     private static bool ReadFirstAxis(X56Unit? selected)
@@ -40,22 +42,42 @@ internal static class ConfigCommand
         return allRead;
     }
 
-    private static bool Preview(X56Unit unit, AxisField axis)
+    private static bool Preview(X56Unit unit, AxisField axis, AxisConfiguration? newSettings)
     {
-        var message = AxisMessages.Request(axis);
+        if (newSettings is not null && AxisChange.FindProblem(axis, newSettings) is { } problem)
+        {
+            Console.Error.WriteLine(problem);
+            return false;
+        }
+        var plan = newSettings is null ? null : AxisChange.Build(axis, newSettings);
+        IReadOnlyList<FeatureMessage> messages = plan?.Messages ?? [AxisMessages.Request(axis)];
         Console.WriteLine($"DRY RUN: nothing is sent to the {unit.ToString().ToLowerInvariant()}.");
-        Console.WriteLine();
-        Output.PrintMessage(message);
+        if (newSettings is not null) Console.WriteLine("--send would read and save the current settings, then send these messages.");
+        for (var i = 0; i < messages.Count; i++)
+        {
+            Console.WriteLine();
+            if (messages.Count > 1) Console.Write($"Message {i + 1}: ");
+            Output.PrintMessage(messages[i]);
+            if (i == 0 && plan is not null)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"Then the response table, {plan.Table.Length} bytes to the \"Bulk\" interface:");
+                Output.PrintBytes(plan.Table);
+            }
+        }
         Console.WriteLine();
         if (HidDevice.FindX56().FirstOrDefault(d => d.IsConfiguration && d.Unit == unit) is not { } device)
         {
-            Console.WriteLine($"{unit}: configuration interface not found, so the message wasn't checked");
+            Console.WriteLine($"{unit}: configuration interface not found, so nothing was checked");
             return false;
         }
         IReadOnlyList<string> problems = [];
-        if (!Output.TryDevice(unit, () => problems = FeatureMessage.Check([message], HidDevice.GetFeatureReportLengths(device)))) return false;
-        Console.WriteLine($"{unit}: {(problems.Count == 0 ? "message ID and size match this device" : string.Join("; ", problems))}");
-        return problems.Count == 0;
+        if (!Output.TryDevice(unit, () => problems = FeatureMessage.Check(messages, HidDevice.GetFeatureReportLengths(device)))) return false;
+        Console.WriteLine($"{unit}: {(problems.Count == 0 ? "message IDs and sizes match this device" : string.Join("; ", problems))}");
+        if (plan is null) return problems.Count == 0;
+        var canReceive = HidDevice.CanReceiveTables(unit);
+        Console.WriteLine($"{unit}: \"Bulk\" interface {(canReceive ? "found" : "not found, so the table couldn't be sent")}");
+        return problems.Count == 0 && canReceive;
     }
 
     private static async Task<bool> RequestAsync(X56Unit unit, AxisField axis, CancellationToken cancel)
@@ -92,6 +114,48 @@ internal static class ConfigCommand
         }
         PrintSettings(axis, settings);
         return true;
+    }
+
+    private static bool Finish(X56Unit unit)
+    {
+        if (LogitechProfiler.IsRunning)
+        {
+            Console.Error.WriteLine(LogitechProfiler.CloseItFirst);
+            return false;
+        }
+        if (HidDevice.FindX56().FirstOrDefault(d => d.IsConfiguration && d.Unit == unit) is not { } device)
+        {
+            Console.Error.WriteLine($"Nothing sent. The {unit.ToString().ToLowerInvariant()} wasn't found.");
+            return false;
+        }
+        Console.WriteLine($"Sending one message to the {unit.ToString().ToLowerInvariant()}:");
+        Output.PrintMessage(AxisChange.Finish);
+        if (!Output.TryDevice(unit, () => HidDevice.SendFinish(device))) return false;
+        Console.WriteLine("Windows accepted the message.");
+        return true;
+    }
+
+    private static async Task<bool> ChangeAsync(X56Unit unit, AxisField axis, AxisConfiguration wanted)
+    {
+        var result = await AxisChanger.ForDevice(AxisChanger.DefaultBackupFolder).ChangeAsync(unit, axis, wanted);
+        if (result.Before is { } before)
+        {
+            Console.WriteLine("Before:");
+            PrintSettings(axis, before);
+        }
+        if (result.After is { } after)
+        {
+            Console.WriteLine("After:");
+            PrintSettings(axis, after);
+        }
+        Console.WriteLine(result.Outcome == ChangeOutcome.NotSent ? $"No change sent. {result.Message}" : result.Message);
+        if (result.BackupPath is not null)
+        {
+            Console.WriteLine($"The old settings are saved in {result.BackupPath}");
+            Console.WriteLine("To put them back, use:");
+            Console.WriteLine($"  config --device {unit.ToString().ToLowerInvariant()} --axis {axis.Name} --set {ConfigOptions.FormatSettings(result.Before!)} --send");
+        }
+        return result.Outcome == ChangeOutcome.Confirmed;
     }
 
     private static void PrintSettings(AxisField axis, AxisConfiguration settings)

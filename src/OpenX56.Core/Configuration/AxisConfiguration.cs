@@ -11,7 +11,7 @@ public sealed record AxisConfiguration(
 
 /// <summary>
 /// Messages for reading axis settings, from the unofficial x56linux protocol notes. Confirmed for
-/// every documented axis on a stick (revision 0014) and a throttle (0015). There is deliberately no message here that changes settings.
+/// every documented axis on a stick (revision 0014) and a throttle (0015). None of these changes settings.
 /// </summary>
 public static class AxisMessages
 {

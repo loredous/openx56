@@ -25,9 +25,56 @@ public class ConfigTests
     [InlineData(X56Unit.Throttle, "Rz", "FF0B0200350001003503E803E8000001F4000000", 500, 0, 0)]
     [InlineData(X56Unit.Throttle, "Slider", "FF0B0200360001003603E803E8000001F4000000", 500, 0, 0)]
     [InlineData(X56Unit.Throttle, "Dial", "FF0B0200370001003703E803E8000001F4000000", 500, 0, 0)]
-    public void Parses_captured_replies(X56Unit unit, string name, string reply, int curvature, byte profile, int hallZero) =>
-        Assert.Equal(new AxisConfiguration(1000, 1000, 0, curvature, profile, hallZero),
-            AxisMessages.Parse(ReportLayout.For(unit).Axes.Single(a => a.Name == name), Padded(reply)));
+    public void Parses_captured_replies_and_rebuilds_them(X56Unit unit, string name, string reply, int curvature, byte profile, int hallZero)
+    {
+        var axis = ReportLayout.For(unit).Axes.Single(a => a.Name == name);
+        var settings = new AxisConfiguration(1000, 1000, 0, curvature, profile, hallZero);
+        Assert.Equal(settings, AxisMessages.Parse(axis, Padded(reply)));
+
+        // The message that would apply these settings is the same block with a different command byte.
+        var expected = Padded(reply)[1..];
+        expected[1] = 0x01;
+        Assert.Equal([.. expected, 0], AxisChange.SettingsMessage(axis, settings).Bytes);
+    }
+
+    [Fact]
+    public void Puts_each_new_setting_in_its_own_place()
+    {
+        var bytes = AxisChange.SettingsMessage(StickX, new(1, 2, 3, 0x0204, 1, 0x0506)).Bytes;
+        Assert.Equal([0, 1, 0, 2, 0, 3, 2, 4, 1, 5, 6], bytes.Skip(8).Take(11));
+    }
+
+    [Fact]
+    public void Finish_is_a_fixed_message_and_its_own_command()
+    {
+        Assert.Equal([0x01, 0x01, .. new byte[62]], AxisChange.Finish.Bytes);
+        Assert.True(ConfigOptions.TryParse(["--finish", "--device", "throttle"], out var options, out _));
+        Assert.Equal(new ConfigOptions(ConfigAction.Finish, X56Unit.Throttle, null), options);
+    }
+
+    [Fact]
+    public void Refuses_to_build_bad_changes()
+    {
+        var miniStick = ReportLayout.Stick.Axes.Single(a => a.Usage == 0x33);
+        Assert.Throws<ArgumentException>(() => AxisChange.SettingsMessage(miniStick, new(1000, 1000, 0, 500, 0, 0)));
+        Assert.Throws<ArgumentException>(() => AxisChange.SettingsMessage(StickX, new(1001, 1000, 0, 500, 0, 0)));
+        Assert.Throws<ArgumentException>(() => AxisChange.SettingsMessage(StickX, new(1000, 1000, 0, 500, 2, 0)));
+        Assert.Throws<ArgumentException>(() => AxisChange.SettingsMessage(StickX, new(1000, 1000, 0, 500, 0, 65536)));
+    }
+
+    [Fact]
+    public void Parses_new_settings()
+    {
+        Assert.True(ConfigOptions.TryParse(["--device", "stick", "--axis", "X", "--dry-run", "--set",
+            "xsat=900,ysat=800,deadband=20,curvature=586,profile=j,center=31762"], out var options, out _));
+        Assert.Equal(new AxisConfiguration(900, 800, 20, 586, 1, 31762), options.NewSettings);
+        Assert.Equal(ConfigAction.Preview, options.Action);
+
+        // The restore command must be accepted and mean the same thing.
+        Assert.True(ConfigOptions.TryParse(["--device", "stick", "--axis", "X", "--send", "--set",
+            ConfigOptions.FormatSettings(options.NewSettings!)], out var restore, out _));
+        Assert.Equal((ConfigAction.Change, options.NewSettings), (restore.Action, restore.NewSettings));
+    }
 
     [Fact]
     public void Finds_settings_in_a_captured_stick_report() =>
@@ -98,12 +145,21 @@ public class ConfigTests
     }
 
     [Theory]
-    [InlineData("--read, --dry-run or --request")]
+    [InlineData("--request, --send or --finish")]
+    [InlineData("with --device", "--finish")]
+    [InlineData("no --axis", "--finish", "--device", "stick", "--axis", "X")]
+    [InlineData("only one", "--finish", "--send")]
+    [InlineData("all six", "--send", "--device", "stick", "--axis", "X")]
+    [InlineData("--device and --axis", "--send", "--set", "xsat=1,ysat=1,deadband=1,curvature=1,profile=S,center=0")]
     [InlineData("only one", "--read", "--request")]
     [InlineData("without --axis", "--read", "--axis", "X")]
     [InlineData("--device and --axis", "--request", "--axis", "X")]
     [InlineData("X, Y, Rz.", "--request", "--device", "stick", "--axis", "Rx")]
     [InlineData("Unknown", "--write")]
+    [InlineData("all six", "--dry-run", "--set", "curvature=500")]
+    [InlineData("all six", "--dry-run", "--set", "xsat=1,ysat=1,deadband=1,curvature=-1,profile=S,center=0")]
+    [InlineData("0 to 1000", "--dry-run", "--set", "xsat=1001,ysat=1,deadband=1,curvature=1,profile=S,center=0")]
+    [InlineData("only works with --dry-run", "--request", "--set", "xsat=1,ysat=1,deadband=1,curvature=1,profile=S,center=0")]
     public void Rejects_bad_options(string expectedError, params string[] args)
     {
         Assert.False(ConfigOptions.TryParse(args, out _, out var error));

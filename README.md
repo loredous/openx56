@@ -2,8 +2,8 @@
 
 An open-source utility for the Saitek/Logitech X56 HOTAS on Windows. It diagnoses problems and shows live
 input, and can set the lighting color. Beyond plain reads, only these send anything to the X56: `rgb --send` and the
-app's Set buttons, which set the lighting color, and `config --request` and the app's Read settings button, which
-ask for axis settings.
+app's Set buttons, which set the lighting color, `config --request` and the app's Read settings button, which
+ask for axis settings, and `config --set ... --send`, which changes them.
 
 ## App
 
@@ -88,7 +88,66 @@ The app's Read settings button returned the same values on that X56.
 The setting names come from the notes; we haven't compared them with the Logitech profiler. The mini-sticks have no
 documented settings.
 
-There is no code that changes axis settings.
+## Changing axis settings (experimental)
+
+    dotnet run --project src/OpenX56.Cli -- config --device throttle --axis Dial --set xsat=1000,ysat=1000,deadband=100,curvature=500,profile=S,center=0 --dry-run
+
+This prints everything that would change an axis, and sends nothing. So far only the deadband can be changed, and only on
+the throttle's four rotaries (`Z`, `Rz`, `Slider` and `Dial`). `--set` needs all six values because the
+change replaces them all, including the stored center.
+
+- The settings message has the same layout as the reply to a request, apart from its command byte. That was checked against
+  the replies from all nine axes, and the throttle stores what it's sent (see below).
+- The response table is what makes the settings take effect (see below). OpenX56 builds its own: a straight line with a
+  flat middle. It's within one position of both tables recorded from the Logitech profiler.
+- **Confirmed on one throttle (revision 0015), for the right base rotary:** with a deadband of 500 it reported 127
+  throughout the middle half of its travel, and with 0 it reported all 256 positions again. All nine axes kept their
+  original settings afterwards.
+- **It survives unplugging:** after a replug, with the Logitech profiler closed, the middle half still reported 127.
+- **A deadband can't be felt.** It only changes the position that the X56 reports; the control moves as before.
+
+Replacing `--dry-run` with `--send` **changes the axis**. It:
+
+1. reads the current settings, trying up to three times, and stops if it can't;
+2. stops if the stored center would change, because that's part of the calibration;
+3. saves the current settings to a new file in `Documents\OpenX56\Axis backups`, and stops if it can't;
+4. sends the table and four messages once, in the Logitech profiler's order;
+5. reads the settings back, trying up to three times, compares them, and prints the command that would put the old ones back.
+
+It refuses while the Logitech profiler is running, and never resends or restores by itself.
+
+The response table can't be read back, so check it by moving the control and watching its reported position in `monitor` or the app.
+
+Found on one throttle (revision 0015), for the right base rotary only, before OpenX56 could send the table:
+
+- It stores new values: deadbands of 100 and 500, and then 0 again, were all read back from the throttle.
+- Stored settings survive unplugging: a deadband of 500 was still there after a replug.
+- **The stored deadband had no visible effect,** before or after the replug. With it at 500, turning the rotary still
+  gave smooth movement from 0 to 255, with no flat spot in the middle, just as at 0.
+- **The Logitech profiler's deadband does work,** although it stores exactly the same settings. It left a flat spot at
+  127 with the profiler closed. Storing 0 with OpenX56 afterwards didn't remove the flat spot.
+- The notes' "end of config ?" message (`01 01`, sent with `config --device throttle --finish`) didn't apply the stored
+  setting either.
+- After the tests, all nine axes had their original settings.
+- The throttle sometimes misses a read: once straight after a change, and once while its rotary was being turned.
+
+Not tested: the other three rotaries. The app can't change axis settings.
+
+### The missing step: a response table
+
+A USB recording of the Logitech profiler setting this rotary's deadband showed this sequence:
+
+1. `0B 03 00 37` to interface 2: start
+2. a 256-byte table to endpoint `0x04` (the "Bulk" interface), as four 64-byte writes
+3. `0B 04 00 37` to interface 2: end
+4. `0B 01 00 37 ...` to interface 2: the settings, in the format OpenX56 already used
+5. `01 01` to interface 2: finish
+
+The table has one output position for each of the rotary's 256 input positions. With deadband 0 it holds 223 different
+values, and the rotary then reported exactly those 223 positions. The recording was made below Logitech's drivers, so
+the throttle itself applies the table. The recorded tables are in `tests/OpenX56.Tests/Captures`.
+
+Not known: the table size for axes with more than 256 positions.
 
 ## If the X56 is missing from Game Controllers
 
@@ -105,7 +164,8 @@ Control names come from recording each physical control on one X56 (stick revisi
 They are defined in `src/OpenX56.Core/Input/ReportLayout.cs`. Still unknown:
 
 - Throttle buttons 28 and 29 are the K1 rocker, but which direction is which hasn't been recorded.
-- Stick buttons 15 to 17 are declared by the device, but no physical control was found for them.
+- Stick buttons 15 to 17 are declared by the device, but no physical control was found for them. Button 15 has since been
+  seen staying on. They may mirror the throttle's M1 to M3 mode dial, but that hasn't been tested.
 
 ## Tests
 
