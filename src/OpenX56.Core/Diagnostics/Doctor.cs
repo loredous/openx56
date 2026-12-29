@@ -76,7 +76,7 @@ public static class Doctor
             var absent = Missing(devices.Select(d => d.Unit));
             if (absent.Count > 0)
                 return ($"Windows can't see the {Names(absent)} on USB.",
-                    ["Check the cable and try a USB port directly on the PC.", "Run doctor again."]);
+                    ["Check the cable and try a USB port directly on the PC.", "Then check again."]);
             if (devices.Any(d => d.ProblemCode != 0))
                 return ("Windows reports an error on an X56 device.",
                     [restartPending ? "Restart Windows to finish the pending update." : "Unplug the X56, restart Windows and plug it back in.",
@@ -93,7 +93,7 @@ public static class Doctor
                     restartPending
                         ? "Restart Windows (Restart, not Shut down) to finish the pending update."
                         : "Restart Windows (Restart, not Shut down), even though no update is pending.",
-                    "Run doctor again before changing any drivers.",
+                    "Check again before changing any drivers.",
                 };
                 if (hasVendorFilters) steps.Add("If it's still missing, test without the Logitech X56 drivers.");
                 return ($"The {Names(hidden)} works at the HID level, but DirectInput can't see it, so it won't appear in Game Controllers.", steps);
@@ -101,17 +101,17 @@ public static class Doctor
         }
 
         if (checks.Any(c => c.Status == CheckStatus.Unknown))
-            return ("Some checks couldn't run, so this result is incomplete.", ["See the checks marked ????."]);
+            return ("Some checks couldn't run, so this result is incomplete.", ["See the checks that couldn't run."]);
         if (checks.Any(c => c.Status == CheckStatus.Failed))
-            return ("The X56 is connected, but part of Windows can't see it.", ["Restart Windows, then run doctor again."]);
+            return ("The X56 is connected, but part of Windows can't see it.", ["Restart Windows, then check again."]);
         if (restartPending)
             return ("Windows can see the X56, but a restart is pending.", ["Restart Windows when convenient."]);
         if (checks.Any(c => c.Status == CheckStatus.Warning))
-            return ("The X56 is visible to Windows, with warnings.", ["See the checks marked WARN."]);
+            return ("The X56 is visible to Windows, with warnings.", ["See the warnings."]);
 
         var silent = snapshot.Joysticks.Value!.Where(j => j.LiveReports.Value is false).Select(j => j.Unit).ToList();
         return silent.Count > 0
-            ? ($"No problems found, but the {Names(silent)} sent no input during the check.", ["To confirm input, run doctor again while moving a control."])
+            ? ($"No problems found, but the {Names(silent)} sent no input during the check.", ["To confirm input, check again while moving a control."])
             : ("Both halves of the X56 are working.", []);
     }
 

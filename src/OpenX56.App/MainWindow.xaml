@@ -1,0 +1,298 @@
+<Window x:Class="OpenX56.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:OpenX56.Core;assembly=OpenX56.Core"
+        xmlns:diag="clr-namespace:OpenX56.Core.Diagnostics;assembly=OpenX56.Core"
+        xmlns:vm="clr-namespace:OpenX56.App.ViewModels"
+        Title="OpenX56" Width="1060" Height="760" MinWidth="720" MinHeight="480"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="Secondary" TargetType="TextBlock">
+            <!-- The theme's own secondary color is too faint in light mode. -->
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Opacity" Value="0.85" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <DataTemplate x:Key="AxisTemplate" DataType="{x:Type vm:AxisRow}">
+            <Grid Margin="0,5">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="48" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                <ProgressBar Grid.Column="1" Maximum="1" Height="6" Value="{Binding Fraction, Mode=OneWay}"
+                             AutomationProperties.Name="{Binding Label}" />
+                <TextBlock Grid.Column="2" Text="{Binding Text}" TextAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ButtonTemplate" DataType="{x:Type vm:ButtonChip}">
+            <Border x:Name="Chip" CornerRadius="4" Padding="8,4" Margin="0,0,6,6" BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                    ToolTip="{Binding Description}">
+                <TextBlock x:Name="ChipText" Text="{Binding Label}" FontSize="12"
+                           AutomationProperties.Name="{Binding Description}" AutomationProperties.ItemStatus="{Binding State}" />
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsOn}" Value="True">
+                    <Setter TargetName="Chip" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <Setter TargetName="ChipText" Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <DataTemplate x:Key="HalfTemplate" DataType="{x:Type vm:HalfViewModel}">
+            <Border Style="{StaticResource Card}" Margin="0,0,16,0">
+                <StackPanel>
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource Heading}" />
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource Secondary}" Margin="0,2,0,14"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <ItemsControl ItemsSource="{Binding Axes}" ItemTemplate="{StaticResource AxisTemplate}" Focusable="False" />
+                    <Grid Margin="0,5" Visibility="{Binding HasHat, Converter={StaticResource VisibleWhenTrue}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="POV hat" />
+                        <TextBlock Grid.Column="1" Text="{Binding Hat}" />
+                    </Grid>
+                    <TextBlock Text="Buttons" FontWeight="SemiBold" Margin="0,16,0,8" />
+                    <ItemsControl ItemsSource="{Binding Buttons}" ItemTemplate="{StaticResource ButtonTemplate}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <TabControl Margin="12">
+        <TabItem x:Name="LiveTab" Header="Live input">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,0,4">
+                <ItemsControl ItemsSource="{Binding}" ItemTemplate="{StaticResource HalfTemplate}" Focusable="False" VerticalAlignment="Top">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="LightingTab" Header="Lighting">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,16,4">
+                <Border Style="{StaticResource Card}" MaxWidth="620" HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="Lighting color" Style="{StaticResource Heading}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,16"
+                                   Text="Nothing changes until you choose a Set button. The X56 remembers its color when unplugged, but can't tell us what it is now." />
+
+                        <ItemsControl ItemsSource="{x:Static vm:LightingViewModel.Presets}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ColorPreset}">
+                                    <Button Margin="0,0,8,8" Click="ChoosePreset" AutomationProperties.Name="{Binding Name}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="16" Height="16" CornerRadius="8" Background="{Binding Brush}" BorderThickness="1"
+                                                    BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                                            <TextBlock Text="{Binding Name}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="112" />
+                                <ColumnDefinition Width="56" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="40" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border Grid.RowSpan="5" Width="96" Height="96" CornerRadius="8" Background="{Binding Preview}" HorizontalAlignment="Left"
+                                    VerticalAlignment="Top" BorderThickness="1" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+
+                            <Label Grid.Column="1" Content="_Red" Target="{Binding ElementName=RedSlider}" Padding="0" VerticalAlignment="Center" />
+                            <Slider x:Name="RedSlider" Grid.Column="2" Maximum="255" SmallChange="1" LargeChange="16" Value="{Binding Red}" />
+                            <TextBlock Grid.Column="3" Text="{Binding Red}" TextAlignment="Right" VerticalAlignment="Center" />
+
+                            <Label Grid.Row="1" Grid.Column="1" Content="_Green" Target="{Binding ElementName=GreenSlider}" Padding="0" VerticalAlignment="Center" />
+                            <Slider x:Name="GreenSlider" Grid.Row="1" Grid.Column="2" Maximum="255" SmallChange="1" LargeChange="16" Value="{Binding Green}" />
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Green}" TextAlignment="Right" VerticalAlignment="Center" />
+
+                            <Label Grid.Row="2" Grid.Column="1" Content="_Blue" Target="{Binding ElementName=BlueSlider}" Padding="0" VerticalAlignment="Center" />
+                            <Slider x:Name="BlueSlider" Grid.Row="2" Grid.Column="2" Maximum="255" SmallChange="1" LargeChange="16" Value="{Binding Blue}" />
+                            <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Blue}" TextAlignment="Right" VerticalAlignment="Center" />
+
+                            <Label Grid.Row="3" Grid.Column="1" Content="_Hex" Target="{Binding ElementName=HexBox}" Padding="0" VerticalAlignment="Center" Margin="0,8,0,0" />
+                            <TextBox x:Name="HexBox" Grid.Row="3" Grid.Column="2" Width="130" HorizontalAlignment="Left" Margin="0,8,0,0" MaxLength="7"
+                                     Text="{Binding Hex, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Grid.ColumnSpan="2" Margin="0,4,0,0" Text="Enter six hex digits, such as #00FF00.">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsHexValid}" Value="True">
+                                                <Setter Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+
+                        <WrapPanel Margin="0,16,0,0">
+                            <WrapPanel.Resources>
+                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Setter Property="Margin" Value="0,0,8,8" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHexValid}" Value="False">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Resources>
+                            <Button Content="Set _stick" Command="{Binding SendCommand}" CommandParameter="{x:Static core:X56Unit.Stick}" />
+                            <Button Content="Set _throttle" Command="{Binding SendCommand}" CommandParameter="{x:Static core:X56Unit.Throttle}" />
+                            <Button Content="Set b_oth" Command="{Binding SendCommand}" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8,0,0" MinHeight="36" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="AxesTab" Header="Axis settings">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,16,4">
+                <Border Style="{StaticResource Card}" MaxWidth="820" HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="Axis settings" Style="{StaticResource Heading}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,0"
+                                   Text="These are the settings stored on the X56. This app can read them but not change them. Reading sends one request for each axis. The mini-sticks aren't included because their settings aren't documented." />
+                        <Button Content="_Read settings" Command="{Binding ReadCommand}" Margin="0,12,0,8" />
+                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:AxisSettingsGroup}">
+                                    <StackPanel Margin="0,20,0,0">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2.2*" />
+                                                <ColumnDefinition Width="1.4*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="0.8*" />
+                                                <ColumnDefinition Width="1.3*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Axis" Style="{StaticResource Secondary}" />
+                                            <TextBlock Grid.Column="1" Text="Saturation X / Y" Style="{StaticResource Secondary}" />
+                                            <TextBlock Grid.Column="2" Text="Deadband" Style="{StaticResource Secondary}" />
+                                            <TextBlock Grid.Column="3" Text="Curvature" Style="{StaticResource Secondary}" />
+                                            <TextBlock Grid.Column="4" Text="Profile" Style="{StaticResource Secondary}" />
+                                            <TextBlock Grid.Column="5" Text="Stored center" Style="{StaticResource Secondary}" />
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:AxisSettingsRow}">
+                                                    <Grid Margin="0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="2.2*" />
+                                                            <ColumnDefinition Width="1.4*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="0.8*" />
+                                                            <ColumnDefinition Width="1.3*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" AutomationProperties.Name="{Binding Description}" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Saturation}" TextWrapping="Wrap" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Deadband}" TextWrapping="Wrap" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding Curvature}" TextWrapping="Wrap" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding Profile}" TextWrapping="Wrap" />
+                                                        <TextBlock Grid.Column="5" Text="{Binding HallZero}" TextWrapping="Wrap" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="HealthTab" Header="Health check">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,16,4">
+                <Border Style="{StaticResource Card}" MaxWidth="820" HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Heading}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <ItemsControl ItemsSource="{Binding NextSteps}" Margin="0,8,0,0" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="_Check again" Command="{Binding CheckCommand}" Margin="0,12,0,16" />
+                        <ItemsControl ItemsSource="{Binding Checks}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:CheckRow}">
+                                    <Grid Margin="0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="84" />
+                                            <ColumnDefinition Width="230" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Tag}" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="{x:Static diag:CheckStatus.Ok}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="{x:Static diag:CheckStatus.Warning}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="{x:Static diag:CheckStatus.Failed}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource Secondary}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
+</Window>

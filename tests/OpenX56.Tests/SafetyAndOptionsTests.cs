@@ -15,11 +15,11 @@ public class SafetyAndOptionsTests
     private const BindingFlags AllMembers =
         BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-    private static IEnumerable<MethodInfo> AllMethods => new[] { typeof(X56Ids).Assembly, typeof(MonitorOptions).Assembly }
+    private static IEnumerable<MethodInfo> AllMethods => new[] { typeof(X56Ids).Assembly, typeof(MonitorOptions).Assembly, typeof(App.MainWindow).Assembly }
         .SelectMany(a => a.GetTypes()).SelectMany(t => t.GetMethods(AllMembers));
 
     [Fact]
-    public void The_only_device_write_api_is_the_one_used_for_colour()
+    public void The_only_device_write_api_is_SetFeature()
     {
         var imports = AllMethods
             .Select(m => m.GetCustomAttribute<DllImportAttribute>()?.EntryPoint)
@@ -30,15 +30,22 @@ public class SafetyAndOptionsTests
     }
 
     [Fact]
-    public void Only_SendColor_can_write_to_a_device()
+    public void Only_the_named_messages_can_be_sent_to_a_device()
     {
         var write = typeof(HidDevice).GetMethod("HidD_SetFeature", AllMembers)!;
+        var send = typeof(HidDevice).GetMethod("SendFeature", AllMembers)!;
         Assert.True(write.IsPrivate);
-        byte[] call = [0x28, .. BitConverter.GetBytes(write.MetadataToken)]; // The IL "call" instruction.
-        var callers = AllMethods.Where(m => m.Module == write.Module)
+        Assert.True(send.IsPrivate);
+        Assert.Equal(["SendFeature"], Callers(write));
+        Assert.Equal([nameof(HidDevice.RequestAxis), nameof(HidDevice.SendColor)], Callers(send).Order());
+    }
+
+    private static IEnumerable<string> Callers(MethodInfo target)
+    {
+        byte[] call = [0x28, .. BitConverter.GetBytes(target.MetadataToken)]; // The IL "call" instruction.
+        return AllMethods.Where(m => m.Module == target.Module)
             .Where(m => m.GetMethodBody()?.GetILAsByteArray() is { } il && il.AsSpan().IndexOf(call) >= 0)
             .Select(m => m.Name);
-        Assert.Equal([nameof(HidDevice.SendColor)], callers);
     }
 
     [Theory]
@@ -46,7 +53,7 @@ public class SafetyAndOptionsTests
     [InlineData(@"\\?\hid#vid_0738&pid_a221&mi_00#7", X56Unit.Throttle)]
     [InlineData(@"USB\VID_046D&PID_C52B\1", null)]
     [InlineData(@"USB\ROOT_HUB30\4", null)]
-    public void Recognises_x56_ids(string id, X56Unit? expected) => Assert.Equal(expected, X56Ids.FromDeviceId(id));
+    public void Recognizes_x56_ids(string id, X56Unit? expected) => Assert.Equal(expected, X56Ids.FromDeviceId(id));
 
     [Fact]
     public void Parses_monitor_options()

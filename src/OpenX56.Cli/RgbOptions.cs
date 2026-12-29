@@ -52,7 +52,7 @@ public sealed record RgbOptions(RgbAction Action, RgbColor? Color, X56Unit? Unit
         {
             (null, _, _) => "rgb needs --read, --dry-run or --send.",
             (RgbAction.Read, not null, _) => "Use --read without --color.",
-            (RgbAction.Preview or RgbAction.Send, null, _) => "Add a colour, such as --color 00FF00.",
+            (RgbAction.Preview or RgbAction.Send, null, _) => "Add a color, such as --color 00FF00.",
             // Spelled out rather than assumed, so it's always clear which half will change.
             (RgbAction.Send, _, null) => "--send changes one half at a time. Add --device stick or --device throttle.",
             _ => null,

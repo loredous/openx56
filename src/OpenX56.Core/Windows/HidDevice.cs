@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using OpenX56.Core.Configuration;
 using OpenX56.Core.Input;
 using OpenX56.Core.Lighting;
 
@@ -15,8 +16,8 @@ public sealed record HidInterface(string Path, X56Unit Unit, ushort UsagePage, u
 }
 
 /// <summary>
-/// Finds and reads X56 HID interfaces. The only method that can change the device is
-/// <see cref="SendColor"/>. HidP_* calls work on memory, not the device.
+/// Finds and reads X56 HID interfaces. Only
+/// <see cref="SendColor"/> and <see cref="RequestAxis"/> send it anything. HidP_* calls work on memory, not the device.
 /// </summary>
 public static class HidDevice
 {
@@ -78,35 +79,48 @@ public static class HidDevice
         return bits.ToDictionary(b => b.Key, b => 1 + (b.Value + 7) / 8);
     });
 
+    /// <summary>Asks the device for its color report. The device may refuse.</summary>
+    public static byte[] ReadColorReport(HidInterface device) => ReadFeature(device, RgbMessages.ColorReportId);
+
+    /// <summary>Asks the device for the settings report that covers only its first axis. The device may refuse.</summary>
+    public static byte[] ReadFirstAxisReport(HidInterface device) => ReadFeature(device, AxisMessages.FirstAxisReportId);
+
+    /// <summary>Sends the "set color" message to one half, once.</summary>
+    public static void SendColor(HidInterface device, RgbColor color) => SendFeature(device, RgbMessages.SetColor(color));
+
     /// <summary>
-    /// Asks the device for its colour report. The report ID is fixed so callers can't request anything else.
+    /// Asks for one axis's settings. This isn't meant to change anything, but it uses the same report ID as
+    /// the message that does. The answer arrives as an input report.
     /// </summary>
-    public static byte[] ReadColorReport(HidInterface device)
+    public static void RequestAxis(HidInterface device, AxisField axis) => SendFeature(device, AxisMessages.Request(axis));
+
+    /// <returns>The whole buffer, because the notes describe data beyond the length that the device declares.</returns>
+    private static byte[] ReadFeature(HidInterface device, byte reportId)
     {
-        if (!device.IsConfiguration) throw new ArgumentException("Not a configuration interface.", nameof(device));
-        if (!GetFeatureReportLengths(device).TryGetValue(RgbMessages.ColorReportId, out var length))
-            throw new InvalidOperationException("the device doesn't declare a colour report");
-        var report = new byte[length];
-        report[0] = RgbMessages.ColorReportId;
+        RequireConfiguration(device);
+        if (!GetFeatureReportLengths(device).ContainsKey(reportId))
+            throw new InvalidOperationException($"the device doesn't declare message 0x{reportId:X2}");
+        // Windows wants a buffer as long as the device's largest feature report.
+        var report = new byte[FeatureMessage.Length];
+        report[0] = reportId;
         using var handle = Open(device.Path, MetadataOnly, 0);
-        if (!HidD_GetFeature(handle, report, (uint)length)) throw new Win32Exception();
+        if (!HidD_GetFeature(handle, report, (uint)report.Length)) throw new Win32Exception();
         return report;
     }
 
-    /// <summary>
-    /// Sends the "set colour" message to one half, once. It takes a colour rather than bytes, so callers
-    /// can't send any other message, and it doesn't send the "finish" message from the protocol notes.
-    /// </summary>
-    public static void SendColor(HidInterface device, RgbColor color)
+    // Private, so callers can only send the specific messages above, never raw bytes. Tests enforce this.
+    private static void SendFeature(HidInterface device, FeatureMessage message)
     {
-        if (!device.IsConfiguration)
-            throw new ArgumentException("Colours can only be sent to a configuration interface.", nameof(device));
-        var message = RgbMessages.SetColor(color);
-        var problems = RgbMessages.Check([message], GetFeatureReportLengths(device));
+        RequireConfiguration(device);
+        var problems = FeatureMessage.Check([message], GetFeatureReportLengths(device));
         if (problems.Count > 0) throw new InvalidOperationException(string.Join("; ", problems));
-
         using var handle = Open(device.Path, MetadataOnly, 0);
         if (!HidD_SetFeature(handle, [.. message.Bytes], (uint)message.Bytes.Count)) throw new Win32Exception();
+    }
+
+    private static void RequireConfiguration(HidInterface device)
+    {
+        if (!device.IsConfiguration) throw new ArgumentException("This needs a configuration interface.", nameof(device));
     }
 
     /// <summary>Compares our built-in layout with the connected device's descriptor.</summary>

@@ -23,14 +23,14 @@ public class RgbTests
     public void Messages_fit_a_real_device_and_never_use_the_axis_reports()
     {
         var messages = RgbMessages.Build(new RgbColor(255, 255, 255));
-        Assert.Empty(RgbMessages.Check(messages, Declared));
+        Assert.Empty(FeatureMessage.Check(messages, Declared));
         Assert.DoesNotContain(messages, m => m.ReportId is 0x08 or 0x0B);
     }
 
     [Fact]
     public void Check_reports_missing_and_wrong_sized_messages()
     {
-        var problems = RgbMessages.Check(RgbMessages.Build(default), new Dictionary<byte, int> { [0x09] = 32 });
+        var problems = FeatureMessage.Check(RgbMessages.Build(default), new Dictionary<byte, int> { [0x09] = 32 });
         Assert.Equal(2, problems.Count);
         Assert.Contains("declares 32", problems[0]);
         Assert.Contains("doesn't declare message 0x01", problems[1]);
@@ -39,7 +39,7 @@ public class RgbTests
     [Theory]
     [InlineData("00FF7f")]
     [InlineData("#00ff7F")]
-    public void Parses_colours(string text)
+    public void Parses_colors(string text)
     {
         Assert.True(RgbColor.TryParse(text, out var color));
         Assert.Equal(new RgbColor(0, 255, 127), color);
@@ -53,7 +53,7 @@ public class RgbTests
     [InlineData("##00FF0")]
     [InlineData(" 0FF00")]
     [InlineData("0x00FF")]
-    public void Rejects_bad_colours(string? text) => Assert.False(RgbColor.TryParse(text, out _));
+    public void Rejects_bad_colors(string? text) => Assert.False(RgbColor.TryParse(text, out _));
 
     [Fact]
     public void Parses_options()

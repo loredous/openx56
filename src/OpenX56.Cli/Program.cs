@@ -31,6 +31,11 @@ try
                 return RgbCommand.Run(rgb) ? Healthy : ProblemsFound;
             Console.Error.WriteLine(rgbError);
             return UsageError;
+        case ["config", .. var rest]:
+            if (ConfigOptions.TryParse(rest, out var config, out var configError))
+                return await ConfigCommand.RunAsync(config, stop.Token) ? Healthy : ProblemsFound;
+            Console.Error.WriteLine(configError);
+            return UsageError;
         default:
             Console.Error.WriteLine($"Unknown command: {string.Join(' ', args)}");
             PrintHelp(Console.Error);
@@ -105,7 +110,8 @@ static void PrintHelp(TextWriter output) => output.WriteLine("""
       openx56 doctor                 Check that Windows can see and read the X56
       openx56 list                   Show X56 devices and their drivers
       openx56 monitor [options]      Show live axes and buttons
-      openx56 rgb [options]          Read, preview or set the lighting colour
+      openx56 rgb [options]          Read, preview or set the lighting color
+      openx56 config [options]       Read axis settings (experimental)
 
     Monitor options:
       --events                       Print changes line by line (useful for mapping controls)
@@ -114,11 +120,18 @@ static void PrintHelp(TextWriter output) => output.WriteLine("""
       --seconds <n>                  Stop after n seconds (otherwise press Ctrl+C)
 
     RGB options:
-      --read                         Ask the X56 for its current colour (changes nothing)
-      --color <RRGGBB> --dry-run     Show the bytes that would set a colour (sends nothing)
+      --read                         Ask the X56 for its current color (changes nothing)
+      --color <RRGGBB> --dry-run     Show the bytes that would set a color (sends nothing)
       --color <RRGGBB> --device <stick|throttle> --send
-                                     CHANGES THE X56: send the colour to that half once
+                                     CHANGES THE X56: send the color to that half once
       --device <stick|throttle>      Use one half only
+
+    Config options:
+      --read [--device <half>]       Ask for the first axis's settings (changes nothing)
+      --device <half> --axis <name> --dry-run
+                                     Show the bytes that would request one axis's settings
+      --device <half> --axis <name> --request
+                                     Send that request and show the reply
 
     Exit codes: 0 = OK, 1 = problem found, 2 = invalid command
     """);
