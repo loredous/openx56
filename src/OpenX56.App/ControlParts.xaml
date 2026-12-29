@@ -215,8 +215,17 @@
                             <DataTemplate>
                                 <Grid Width="100" Height="100" RenderTransformOrigin="0.5,0.5">
                                     <Grid.RenderTransform><RotateTransform Angle="{Binding Angle}" /></Grid.RenderTransform>
-                                    <TextBlock Text="▲" FontSize="14" Style="{StaticResource LitText}" VerticalAlignment="Top" Margin="0,9,0,0" />
+                                    <TextBlock x:Name="Mark" Text="{Binding Text}" FontSize="14" Style="{StaticResource LitText}" VerticalAlignment="Top" Margin="0,9,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform><RotateTransform Angle="{Binding TextAngle}" /></TextBlock.RenderTransform>
+                                    </TextBlock>
                                 </Grid>
+                                <DataTemplate.Triggers>
+                                    <!-- As big as fits, because the throttle's hats are small. -->
+                                    <DataTrigger Binding="{Binding IsNumber}" Value="True">
+                                        <Setter TargetName="Mark" Property="FontSize" Value="21" />
+                                        <Setter TargetName="Mark" Property="Margin" Value="0,5,0,0" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -238,14 +247,13 @@
             <Viewbox>
                 <Grid Width="100" Height="100">
                     <Ellipse Margin="1" Fill="{StaticResource BlackCap}" Stroke="{StaticResource Print}" StrokeThickness="2" />
-                    <!-- The hardware calls the third position S1. -->
                     <Path DataContext="{Binding First}" Style="{StaticResource LitSection}" Data="M50,50 L18.18,18.18 A45,45 0 0 1 81.82,18.18 Z" />
                     <Path DataContext="{Binding Second}" Style="{StaticResource LitSection}" Data="M50,50 L81.82,18.18 A45,45 0 0 1 81.82,81.82 Z" />
                     <Path DataContext="{Binding Third}" Style="{StaticResource LitSection}" Data="M50,50 L81.82,81.82 A45,45 0 0 1 18.18,81.82 Z" />
                     <Ellipse Width="26" Height="26" Fill="{StaticResource BlackCap}" Stroke="{StaticResource Edge}" StrokeThickness="2" IsHitTestVisible="False" />
-                    <TextBlock DataContext="{Binding First}" Text="M1" FontSize="17" Style="{StaticResource LitText}" VerticalAlignment="Top" Margin="0,9,0,0" IsHitTestVisible="False" />
-                    <TextBlock DataContext="{Binding Second}" Text="M2" FontSize="17" Style="{StaticResource LitText}" HorizontalAlignment="Right" Margin="0,0,8,0" IsHitTestVisible="False" />
-                    <TextBlock DataContext="{Binding Third}" Text="S1" FontSize="17" Style="{StaticResource LitText}" VerticalAlignment="Bottom" Margin="0,0,0,9" IsHitTestVisible="False" />
+                    <TextBlock DataContext="{Binding First}" Text="{Binding DataContext.FirstText, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" FontSize="17" Style="{StaticResource LitText}" VerticalAlignment="Top" Margin="0,9,0,0" IsHitTestVisible="False" />
+                    <TextBlock DataContext="{Binding Second}" Text="{Binding DataContext.SecondText, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" FontSize="17" Style="{StaticResource LitText}" HorizontalAlignment="Right" Margin="0,0,8,0" IsHitTestVisible="False" />
+                    <TextBlock DataContext="{Binding Third}" Text="{Binding DataContext.ThirdText, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" FontSize="17" Style="{StaticResource LitText}" VerticalAlignment="Bottom" Margin="0,0,0,9" IsHitTestVisible="False" />
                 </Grid>
             </Viewbox>
             <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" Margin="0,1,0,0" />
@@ -272,8 +280,8 @@
             </Grid>
             <TextBlock Text="{Binding Caption}" Style="{StaticResource PartText}" Margin="0,1,0,0" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="-20,0">
-                <TextBlock Text="{Binding Across.Text, StringFormat='X {0}'}" Style="{StaticResource PartText}" AutomationProperties.Name="{Binding Across.Description}" />
-                <TextBlock Text="{Binding Along.Text, StringFormat='Y {0}'}" Style="{StaticResource PartText}" Margin="8,0,0,0" AutomationProperties.Name="{Binding Along.Description}" />
+                <TextBlock Text="{Binding AcrossText}" Style="{StaticResource PartText}" AutomationProperties.Name="{Binding Across.Description}" />
+                <TextBlock Text="{Binding AlongText}" Style="{StaticResource PartText}" Margin="8,0,0,0" AutomationProperties.Name="{Binding Along.Description}" />
             </StackPanel>
         </StackPanel>
         <DataTemplate.Triggers>

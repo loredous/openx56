@@ -51,7 +51,7 @@ public sealed record ReportLayout(
         "TGL1 up", "TGL1 down", "TGL2 up", "TGL2 down", "TGL3 up", "TGL3 down", "TGL4 up", "TGL4 down",
         "H3 up", "H3 right", "H3 down", "H3 left",
         "H4 up", "H4 right", "H4 down", "H4 left",
-        "K1 rocker, direction 1", "K1 rocker, direction 2", // Which way is which hasn't been recorded.
+        "K1 rocker, direction 1", "K1 rocker, direction 2", // Direction 2 is the upper half in the app's picture.
         "Scroll forward", "Scroll back", "Mini-stick press", "Slide",
         "Mode M1", "Mode M2", "Mode M3",
     ]);

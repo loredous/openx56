@@ -70,6 +70,15 @@ public partial class MainWindow : Window
         });
     }
 
+    // The choices are in the same order as LabelStyle.
+    private void ChangeLabels(object sender, SelectionChangedEventArgs e)
+    {
+        if (_halves is null) return; // The first choice is made while the window loads.
+        var labels = (LabelStyle)LabelsBox.SelectedIndex;
+        foreach (var (_, view) in _halves) view.Labels = labels;
+        LabelsNote.Visibility = labels == LabelStyle.Hardware ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     // Side by side when there's room, and stacked when there isn't.
     private void ArrangeLive(object sender, SizeChangedEventArgs e) => ((UniformGrid)sender).Columns = e.NewSize.Width < 820 ? 1 : 2;
 

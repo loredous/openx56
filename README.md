@@ -18,7 +18,12 @@ used. Hats have eight sections: the POV reports eight directions itself, and the
 The layout follows photos of a real X56, and the controls on the front of the stick are
 drawn beside it. The throttle doesn't report whether its levers are locked
 together, so the app works it out: locked levers gave exactly the same number at every step in our recordings, and separate ones didn't.
-We have no recording of unlocked levers moved together by hand. The third mode position, M3 in our lists, is labelled S1 on the hardware.
+On one throttle, moving the unlocked levers together by hand, however carefully, never showed them as locked. The third mode position, M3 in our lists, is labelled S1 on the hardware.
+
+To help with setting up a game, **Labels** switches the pictures to the names that games show: button numbers, counted from 1 or 0, and axis
+names such as RZ. DirectInput, which many games use, counts buttons from 0, but many games add one. It lists the base's two rotaries both as
+sliders, named `Dial` (RTY3) and `Slider` (RTY4). Each half also names the last button pressed
+and the last axis moved, with the axis's exact value.
 
 On the Axis settings tab, choose an axis to read its settings and open its page:
 
@@ -42,8 +47,8 @@ Game Controllers in Windows. We sent one read request for the mini-stick X axis 
 in 4 seconds. All nine documented axes do reply, so this suggests that nothing is stored, but one unanswered request doesn't prove it.
 The throttle's mini-stick and the Y axes haven't been asked.
 
-Changing a deadband from the app has been confirmed to work on one X56, with an earlier version of this tab. Other saturations, and
-curvatures and profiles that an axis didn't already have, haven't been tried on a real X56 yet.
+The owner of one X56 (stick revision 0014, throttle revision 0015) tried the various settings on every axis from this tab, and they all
+seemed to work. No recordings were made to check them.
 
 ## Commands
 
@@ -165,7 +170,7 @@ Found on one throttle (revision 0015), for the right base rotary only, before Op
 - After the tests, all nine axes had their original settings.
 - The throttle sometimes misses a read: once straight after a change, and once while its rotary was being turned.
 
-Not tested: a deadband with OpenX56's normal tables on the other three rotaries.
+The other three rotaries were later tried from the app (see above), but not recorded.
 
 ### The table decides, not the settings
 
@@ -179,7 +184,8 @@ The axis follows its response table, and the stored settings only describe it. T
 
 So the profile is only a choice of curve. With **S** the deadband is in the middle, and with **J** it's at the start. OpenX56 keeps the
 axis's profile and stores settings that match its table, so that the Logitech profiler shows the right thing. The J shape was
-recorded for a lever only; OpenX56 uses the same one for rotaries. Saturation and curvature weren't tested this way.
+recorded for a lever only; OpenX56 uses the same one for rotaries. Saturation and curvature weren't tested this way,
+but both seemed to work when changed from the app.
 
 Because the table decides, OpenX56 can use any curve, not just the recorded ones. It uses the recorded formula for every curvature. All
 the recordings had a saturation of 1000, so the meaning of the others is OpenX56's own choice: `xsat` is where in the travel the highest
@@ -262,9 +268,9 @@ Manager, and Windows restarted again. We don't know which of these fixed it.
 
 Bit positions come from the device's HID descriptor, and `doctor` compares them with the connected device.
 Control names come from recording each physical control on one X56 (stick revision 0014, throttle revision 0015).
-They are defined in `src/OpenX56.Core/Input/ReportLayout.cs`. Still unknown:
+They are defined in `src/OpenX56.Core/Input/ReportLayout.cs`. Notes:
 
-- Throttle buttons 28 and 29 are the K1 rocker, but which direction is which hasn't been recorded.
+- Throttle buttons 28 and 29 are the K1 rocker's directions 1 and 2. The app draws 2 above 1, to match one real throttle.
 - Stick buttons 15 to 17 are declared by the device, but no physical control was found for them. Button 15 has since been
   seen staying on. They may mirror the throttle's M1 to M3 mode dial, but that hasn't been tested. The app leaves them out; `monitor` still shows them.
 

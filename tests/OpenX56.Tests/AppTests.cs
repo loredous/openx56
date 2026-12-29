@@ -143,6 +143,54 @@ public class AppTests
     }
 
     [Fact]
+    public void Labels_can_show_the_names_games_use()
+    {
+        var view = new HalfViewModel(X56Unit.Throttle);
+        var k1 = view.Parts.OfType<PairPart>().Single(p => p.Caption == "K1");
+        var h3 = view.Parts.OfType<HatPart>().Single(p => p.Caption == "H3");
+        string Dials() => string.Join(",", view.Parts.OfType<DialPart>().Select(d => d.Caption));
+        Assert.Equal(("2", "1", "▲", "Upper,Lower,RTY3,RTY4"), (k1.UpperText, k1.LowerText, h3.Sections[2].Text, Dials()));
+
+        view.Labels = LabelStyle.ButtonsFromOne;
+        Assert.Equal(("29", "28", "21", "▲", "Z,RZ,Dial,Slider"), (k1.UpperText, k1.LowerText, h3.Sections[2].Text, h3.Sections[1].Text, Dials()));
+        Assert.Equal("Button 21: H3 right", h3.Sections[2].Description);
+        view.Labels = LabelStyle.ButtonsFromZero;
+        Assert.Equal(("28", "27", "20"), (k1.UpperText, k1.LowerText, h3.Sections[2].Text));
+        view.Labels = LabelStyle.Hardware;
+        Assert.Equal(("2", "1", "▲", "Upper,Lower,RTY3,RTY4"), (k1.UpperText, k1.LowerText, h3.Sections[2].Text, Dials()));
+
+        var stick = new HalfViewModel(X56Unit.Stick) { Labels = LabelStyle.ButtonsFromOne };
+        Assert.All(stick.Parts.OfType<HatPart>().Single(p => p.Caption == "POV").Sections, s => Assert.Equal("▲", s.Text));
+        Assert.Equal("Press: 4", stick.Parts.OfType<StickPart>().First().Caption);
+    }
+
+    [Fact]
+    public void Last_button_and_axis_are_named_as_games_name_them()
+    {
+        var view = new HalfViewModel(X56Unit.Stick);
+        void Send(int twist = 2000, HatDirection hat = HatDirection.Centered, ulong buttons = 0) =>
+            view.Update(new(ReportLayout.Stick, [30000, 30000, twist, 128, 128], hat, buttons), true, "connected");
+
+        Send(buttons: 1); // Already held when it connected.
+        Assert.Equal(("–", "–"), (view.LastButton, view.LastAxis));
+        Send(buttons: 0b11);
+        Assert.Equal(("2 (A)", "–"), (view.LastButton, view.LastAxis));
+        view.Labels = LabelStyle.ButtonsFromZero;
+        Assert.Equal("1 (A)", view.LastButton);
+        Send(twist: 2050, buttons: 1UL << 14); // Too small a movement, and a button with no known control.
+        Assert.Equal(("1 (A)", "–"), (view.LastButton, view.LastAxis));
+        Send(twist: 2600);
+        Assert.Equal(("1 (A)", "RZ (Twist), 2600 of 4095, 63%"), (view.LastButton, view.LastAxis));
+        Send(twist: 2601, hat: HatDirection.UpRight);
+        Send(twist: 2601);
+        Assert.Equal(("POV up-right", "RZ (Twist), 2601 of 4095, 64%"), (view.LastButton, view.LastAxis));
+        Send(twist: 3500, buttons: 0b11_0000_0000); // Two buttons of a hat and an axis, all at once.
+        Assert.Equal(("8 (H1 down) + 9 (H1 left)", "RZ (Twist), 3500 of 4095, 85%"), (view.LastButton, view.LastAxis));
+        view.Update(null, false, "not found");
+        Assert.Equal(("–", "–"), (view.LastButton, view.LastAxis));
+    }
+
+    [Fact]
     public void Color_fields_stay_in_step()
     {
         var view = new LightingViewModel((_, _) => throw new InvalidOperationException("must not send"));

@@ -11,6 +11,7 @@ public sealed class AxisRow(AxisField axis) : Observable
 
     public string Name { get; } = axis.Name;
     public string Label { get; } = axis.Label;
+    public string GameName { get; } = GameNames.Axis(axis.Name);
     public double Fraction { get => _fraction; private set => Set(ref _fraction, value); }
     public string Text { get => _text; private set { if (Set(ref _text, value)) Notify(nameof(Description)); } }
     public string Description => $"{Label}: {Text}";
@@ -27,11 +28,19 @@ public sealed class AxisRow(AxisField axis) : Observable
 public sealed class ButtonChip(int number, string name) : Observable
 {
     private bool _isOn;
+    private LabelStyle _labels;
 
     public int Number { get; } = number;
     public string Label { get; } = name;
     /// <summary>A direction of the POV hat isn't a numbered button, so its number is 0.</summary>
-    public string Description { get; } = number == 0 ? name : $"Button {number}: {name}";
+    public string Description => Number == 0 ? Label : $"Button {GameNumber}: {Label}";
+    public int GameNumber => GameNames.Button(Number, _labels);
+
+    public void Relabel(LabelStyle labels)
+    {
+        _labels = labels;
+        Notify("");
+    }
     public string State => IsOn ? "On" : "Off";
 
     public bool IsOn
@@ -45,6 +54,9 @@ public sealed class ButtonChip(int number, string name) : Observable
 public sealed class HalfViewModel : Observable
 {
     private readonly LeverLock _lock = new();
+    private readonly LastInput _last = new();
+    private LabelStyle _labels;
+    private string _lastButton = "–", _lastAxis = "–";
     private string _status = "Connecting…";
 
     public HalfViewModel(X56Unit unit)
@@ -65,6 +77,23 @@ public sealed class HalfViewModel : Observable
     public IReadOnlyList<ButtonChip> Pov { get; }
     /// <summary>What to draw, from back to front.</summary>
     public IReadOnlyList<ControlPart> Parts { get; }
+    /// <summary>The button pressed last, under the number a game would show.</summary>
+    public string LastButton { get => _lastButton; private set => Set(ref _lastButton, value); }
+    /// <summary>The axis moved last, under the name a game would show, and its value.</summary>
+    public string LastAxis { get => _lastAxis; private set => Set(ref _lastAxis, value); }
+
+    public LabelStyle Labels
+    {
+        get => _labels;
+        set
+        {
+            if (!Set(ref _labels, value)) return;
+            foreach (var button in Buttons) button.Relabel(value);
+            foreach (var part in Parts) part.Relabel(value);
+            LastButton = _last.DescribeButton(value);
+        }
+    }
+
     public string Status { get => _status; private set => Set(ref _status, value); }
 
     public void Update(ControllerState? state, bool isConnected, string status)
@@ -98,5 +127,8 @@ public sealed class HalfViewModel : Observable
             lockPart.State = _lock.State;
         }
         foreach (var part in Parts) part.Refresh();
+        _last.Update(isConnected ? state : null);
+        LastButton = _last.DescribeButton(Labels);
+        LastAxis = _last.DescribeAxis();
     }
 }

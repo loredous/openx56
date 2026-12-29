@@ -18,6 +18,19 @@ public abstract class ControlPart(double x, double y, double width) : Observable
 
     /// <summary>Recalculates what's drawn after the axes have changed.</summary>
     public virtual void Refresh() { }
+
+    /// <summary>Whether to show the names on the hardware or the ones games use.</summary>
+    protected LabelStyle Labels { get; private set; }
+
+    /// <summary>Changes what the part's labels say. Its buttons must have been changed already.</summary>
+    public virtual void Relabel(LabelStyle labels)
+    {
+        Labels = labels;
+        Notify(""); // Every property.
+    }
+
+    protected string Label(string onHardware, ButtonChip button) => Labels == LabelStyle.Hardware ? onHardware : $"{button.GameNumber}";
+    protected string Label(string onHardware, AxisRow axis) => Labels == LabelStyle.Hardware ? onHardware : axis.GameName;
 }
 
 /// <summary>What an outline stands for: a body, a panel set into one, or a side that faces away from the pilot.</summary>
@@ -49,7 +62,7 @@ public sealed class ButtonPart(double x, double y, double width, ButtonChip chip
 {
     public bool IsOverEdge { get; } = isOverEdge;
     public ButtonChip Chip { get; } = chip;
-    public string Text { get; } = text;
+    public string Text => Label(text, Chip);
     public override IReadOnlyList<ButtonChip> Buttons => [Chip];
 }
 
@@ -61,21 +74,33 @@ public sealed class PairPart(double x, double y, double width, string caption, B
     public bool IsSwitch { get; } = isSwitch;
     public string Caption { get; } = caption;
     public ButtonChip Upper { get; } = upper;
-    public string UpperText { get; } = upperText;
+    public string UpperText => Label(upperText, Upper);
     public ButtonChip Lower { get; } = lower;
-    public string LowerText { get; } = lowerText;
+    public string LowerText => Label(lowerText, Lower);
     public override IReadOnlyList<ButtonChip> Buttons => [Upper, Lower];
 }
 
 /// <summary>One of a hat's eight directions, clockwise from up.</summary>
-public sealed class HatSection(int index, string description) : Observable
+public sealed class HatSection(int index, ButtonChip? button, string diagonal) : Observable
 {
     private bool _isOn;
 
     /// <summary>How far to turn from the top, in degrees.</summary>
     public double Angle { get; } = index * 45;
-    public string Description { get; } = description;
+    public string Description => button?.Description ?? diagonal;
     public string State => IsOn ? "On" : "Off";
+    /// <summary>An arrow, or the number of the button for this direction.</summary>
+    public string Text { get; private set; } = "▲";
+    /// <summary>Turns a number back upright. The arrows turn with their section.</summary>
+    public double TextAngle => IsNumber ? -Angle : 0;
+    public bool IsNumber => Text != "▲";
+
+    public void Relabel(LabelStyle labels)
+    {
+        // The POV's directions aren't numbered buttons.
+        Text = labels != LabelStyle.Hardware && button is { Number: > 0 } ? $"{button.GameNumber}" : "▲";
+        Notify("");
+    }
 
     public bool IsOn
     {
@@ -95,12 +120,19 @@ public sealed class HatPart : ControlPart
     {
         (Caption, IsMetal, Buttons) = (caption, isMetal, [up, right, down, left]);
         string[] diagonals = ["up-right", "down-right", "down-left", "up-left"];
-        Sections = [.. Enumerable.Range(0, 8).Select(i => new HatSection(i, i % 2 == 0 ? Buttons[i / 2].Description : $"{caption} {diagonals[i / 2]}"))];
+        Sections = [.. Enumerable.Range(0, 8).Select(i => new HatSection(i, i % 2 == 0 ? Buttons[i / 2] : null, $"{caption} {diagonals[i / 2]}"))];
     }
 
     public bool IsMetal { get; }
     public string Caption { get; }
     public IReadOnlyList<HatSection> Sections { get; }
+
+    public override void Relabel(LabelStyle labels)
+    {
+        base.Relabel(labels);
+        foreach (var section in Sections) section.Relabel(labels);
+    }
+
     public override IReadOnlyList<ButtonChip> Buttons { get; }
 
     public override void Refresh()
@@ -122,6 +154,10 @@ public sealed class ModePart(double x, double y, double width, string caption, B
     public ButtonChip First { get; } = first;
     public ButtonChip Second { get; } = second;
     public ButtonChip Third { get; } = third;
+    public string FirstText => Label("M1", First);
+    public string SecondText => Label("M2", Second);
+    /// <summary>The hardware calls the third position S1.</summary>
+    public string ThirdText => Label("S1", Third);
     public override IReadOnlyList<ButtonChip> Buttons => [First, Second, Third];
 }
 
@@ -131,7 +167,10 @@ public sealed class StickPart(double x, double y, double width, string caption, 
 {
     public const double DotSize = 12;
 
-    public string Caption { get; } = caption;
+    public string Caption => Labels == LabelStyle.Hardware || Press is null ? caption : $"Press: {Press.GameNumber}";
+    // Two-letter names leave no room for the percent signs.
+    public string AcrossText => Labels == LabelStyle.Hardware ? $"X {Across.Text}" : $"{Across.GameName} {Across.Text.TrimEnd('%')}";
+    public string AlongText => Labels == LabelStyle.Hardware ? $"Y {Along.Text}" : $"{Along.GameName} {Along.Text.TrimEnd('%')}";
     public AxisRow Across { get; } = across;
     public AxisRow Along { get; } = along;
     public ButtonChip? Press { get; } = press;
@@ -143,7 +182,7 @@ public sealed class StickPart(double x, double y, double width, string caption, 
     public override IReadOnlyList<AxisRow> Axes => [Across, Along];
     public override void Refresh()
     {
-        foreach (var name in new[] { nameof(IsKnown), nameof(DotLeft), nameof(DotTop) }) Notify(name);
+        foreach (var name in new[] { nameof(IsKnown), nameof(DotLeft), nameof(DotTop), nameof(AcrossText), nameof(AlongText) }) Notify(name);
     }
 }
 
@@ -174,7 +213,7 @@ public sealed class LockPart(double x, double y, double width) : ControlPart(x, 
 
 public sealed class LeverPart(double x, double y, double width, double height, string caption, AxisRow axis) : ControlPart(x, y, width)
 {
-    public string Caption { get; } = caption;
+    public string Caption => Label(caption, Axis);
     public AxisRow Axis { get; } = axis;
     public double Height { get; } = height;
     public double Fill => Axis.Fraction * Height;
@@ -190,12 +229,12 @@ public sealed class DialPart(double x, double y, double width, string caption, A
     // The template draws the ring in a 60 by 60 square.
     private const double Center = 30, Radius = 24;
 
-    public string Caption { get; } = caption;
+    public string Caption => Label(caption, Axis);
     public AxisRow Axis { get; } = axis;
     public bool IsCentered { get; } = isCentered;
     public ButtonChip? Inset { get; } = inset;
     public bool HasInset => Inset is not null;
-    public string InsetText { get; } = insetText;
+    public string InsetText => Inset is null ? "" : Label(insetText, Inset);
     public override IReadOnlyList<ButtonChip> Buttons => Inset is null ? [] : [Inset];
     public override IReadOnlyList<AxisRow> Axes => [Axis];
 
@@ -281,7 +320,7 @@ public static class ControlPicture
         // The metal guards between the switches.
         .. new[] { 120, 225, 335, 445 }.Select(x => new DecorPart($"M{x - 3},536 a3,3 0 0 1 6,0 v72 a3,3 0 0 1 -6,0 Z", DecorKind.Metal)),
         new PairPart(44, 50, 50, "Scroll", button("Scroll forward"), "Fwd", button("Scroll back"), "Back"),
-        new PairPart(98, 50, 50, "K1", button("K1 rocker, direction 1"), "1", button("K1 rocker, direction 2"), "2"),
+        new PairPart(98, 50, 50, "K1", button("K1 rocker, direction 2"), "2", button("K1 rocker, direction 1"), "1"),
         new ButtonPart(145, 58, 34, button("I"), "I"),
         new ButtonPart(184, 58, 34, button("H"), "H"),
         new LeverPart(74, 152, 50, 274, "Left", axis("X")),

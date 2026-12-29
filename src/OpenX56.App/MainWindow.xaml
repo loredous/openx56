@@ -5,7 +5,7 @@
         xmlns:diag="clr-namespace:OpenX56.Core.Diagnostics;assembly=OpenX56.Core"
         xmlns:local="clr-namespace:OpenX56.App"
         xmlns:vm="clr-namespace:OpenX56.App.ViewModels"
-        Title="OpenX56" Width="1060" Height="840" MinWidth="720" MinHeight="480"
+        Title="OpenX56" Width="1060" Height="930" MinWidth="720" MinHeight="480"
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <ResourceDictionary>
@@ -36,8 +36,10 @@
             <Border Style="{StaticResource Card}" Margin="0,0,16,16" Padding="16">
                 <StackPanel>
                     <TextBlock Text="{Binding Name}" Style="{StaticResource Heading}" />
-                    <TextBlock Text="{Binding Status}" Style="{StaticResource Secondary}" Margin="0,2,0,10"
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource Secondary}" Margin="0,2,0,0"
                                AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Text="{Binding LastButton, StringFormat='Last button: {0}'}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding LastButton}" />
+                    <TextBlock Text="{Binding LastAxis, StringFormat='Last axis: {0}'}" Margin="0,2,0,10" TextTrimming="CharacterEllipsis" ToolTip="{Binding LastAxis}" />
                     <Viewbox MaxWidth="620">
                         <ItemsControl ItemsSource="{Binding Parts}" Width="480" Height="632" Focusable="False">
                             <ItemsControl.ItemsPanel>
@@ -59,13 +61,25 @@
 
     <TabControl x:Name="Tabs" Margin="12" SelectionChanged="ChangeTab">
         <TabItem x:Name="LiveTab" Header="Live input">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,0,4">
+            <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="4,12,16,0">
+                <Label Content="La_bels" Target="{Binding ElementName=LabelsBox}" Padding="0" VerticalAlignment="Center" />
+                <ComboBox x:Name="LabelsBox" Margin="8,0,12,0" SelectedIndex="0" SelectionChanged="ChangeLabels">
+                    <ComboBoxItem Content="Names on the X56" />
+                    <ComboBoxItem Content="Names in games, buttons from 1" />
+                    <ComboBoxItem Content="Names in games, buttons from 0" />
+                </ComboBox>
+                <TextBlock x:Name="LabelsNote" Style="{StaticResource Secondary}" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed"
+                           Text="Games may list both Dial and Slider as sliders, and RX, RY and RZ as X, Y and Z rotation." />
+            </DockPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,12,0,4">
                 <ItemsControl x:Name="LivePanel" ItemTemplate="{StaticResource HalfTemplate}" Focusable="False" VerticalAlignment="Top">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><UniformGrid Columns="2" SizeChanged="ArrangeLive" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
             </ScrollViewer>
+            </DockPanel>
         </TabItem>
 
         <TabItem x:Name="LightingTab" Header="Lighting">
