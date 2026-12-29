@@ -10,7 +10,7 @@ choosing an axis in the app, which ask for its settings, `config --set ... --sen
 
     dotnet run --project src/OpenX56.App
 
-The app shows live input, sets the lighting color, changes how each axis responds and runs the same checks as `doctor`. It
+The app shows live input, sets the lighting color, maps controls to keys, changes how each axis responds and runs the same checks as `doctor`. It
 refuses to send anything while the Logitech profiler is running.
 
 The Live input tab draws both halves as the pilot sees them, with every button, hat, switch and axis lighting up or moving as it's
@@ -49,6 +49,28 @@ The throttle's mini-stick and the Y axes haven't been asked.
 
 The owner of one X56 (stick revision 0014, throttle revision 0015) tried the various settings on every axis from this tab, and they all
 seemed to work. No recordings were made to check them.
+
+### Mapping controls to keys
+
+The Mapping tab makes the X56's buttons, hats and switches press keys or mouse buttons. Press a control on the X56 to pick it, or
+click it on the Live input picture, then choose what it presses. Changes are saved as you make them, in `Documents\OpenX56\Profiles`.
+
+- **It's off each time the app starts.** Turn on **Send keys** to use it. Nothing is sent to the X56, and no driver is needed.
+- It works only while OpenX56 is running, and pauses while OpenX56's own window is in front.
+- **The Mode switch chooses the profile.** M1, M2 and S1 each use one, and turning the switch changes to it. The switch can't press keys
+  itself. Positions can share a profile, and all three start with the same one. Choose a position in the app to set up its profile without
+  turning the switch. The choices are kept in `Documents\OpenX56\Mode switch.json`. Until the throttle has reported the switch's position,
+  M1's profile applies.
+- A key is held for as long as its control is on, repeating at the speed set in Windows as a real keyboard's would, or tapped once for 50 ms if you choose that. Switches that are already on when the X56
+  connects do nothing until they're used.
+- Held keys are let go when mapping is turned off, the switch changes to another profile, that half is unplugged or the app closes. If the app is ended from
+  Task Manager, a key can stay down until you press it on the keyboard.
+- The game still sees the X56's own buttons.
+- Windows ignores the keys, without saying so, while a program running as administrator is in front, unless OpenX56 is too.
+- Some games' anti-cheat systems may not allow simulated keys.
+- Keys are sent by position and named as on a US keyboard. Pause can't be mapped. To map the number pad's Enter, choose it from the list.
+
+Every key and button was checked by catching what Windows received. It hasn't been tried in a game yet.
 
 ## Commands
 

@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using OpenX56.App.ViewModels;
 using OpenX56.Core;
@@ -9,6 +11,8 @@ using OpenX56.Core.Configuration;
 using OpenX56.Core.Diagnostics;
 using OpenX56.Core.Input;
 using OpenX56.Core.Lighting;
+using OpenX56.Core.Mapping;
+using OpenX56.Core.Windows;
 
 namespace OpenX56.App;
 
@@ -18,6 +22,7 @@ public partial class MainWindow : Window
     private readonly (InputFeed Feed, HalfViewModel View)[] _halves;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(33) };
 
+    private readonly MappingEngine _mapping = new(KeySender.Send, KeySender.GetRepeat);
     private bool _isLeaving;
 
     /// <summary>Asks a yes or no question. Replaced when testing the window.</summary>
@@ -34,6 +39,23 @@ public partial class MainWindow : Window
             (unit, axis) => Task.Run(() => AxisSettings.ReadAsync(unit, axis)),
             (unit, axis, wanted) => Task.Run(() => AxisChanger.ForDevice(AxisChanger.DefaultBackupFolder).ChangeAsync(unit, axis, wanted)),
             new PresetStore(PresetStore.DefaultFolder));
+        MappingTab.DataContext = new MappingViewModel(_mapping, new ProfileStore(ProfileStore.DefaultFolder), new ModeStore(ModeStore.DefaultFolder));
+        foreach (var (feed, _) in _halves)
+        {
+            // Every report counts here, because a quick press could come and go between two redraws.
+            feed.ReportReceived += (_, state) => _mapping.Update(feed.Unit, state);
+            feed.StatusChanged += status => { if (status != "connected") _mapping.Update(feed.Unit, null); };
+        }
+        // For the whole app, so that mapped keys can't answer its messages either.
+        Application.Current.Activated += (_, _) => _mapping.IsPaused = true;
+        Application.Current.Deactivated += (_, _) =>
+        {
+            Mapping.IsCapturing = false;
+            _mapping.IsPaused = false;
+        };
+        // Without this, a key that's held during a crash would stay down.
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => _mapping.Dispose();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => _mapping.Dispose();
         var health = new HealthViewModel(() => Task.Run(async () => Doctor.Examine(await SystemSnapshot.CaptureAsync())));
         HealthTab.DataContext = health;
 
@@ -47,9 +69,68 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            _mapping.Dispose();
             _refresh.Stop();
             _closing.Cancel();
         };
+    }
+
+    private MappingViewModel Mapping => (MappingViewModel)MappingTab.DataContext;
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (!Mapping.IsCapturing) { base.OnPreviewKeyDown(e); return; }
+        Mapping.CaptureDown(KeyFrom(e));
+        e.Handled = true; // So that Space or Alt+F4, for example, doesn't do anything else.
+    }
+
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        if (!Mapping.IsCapturing) { base.OnPreviewKeyUp(e); return; }
+        var key = KeyFrom(e);
+        if (key?.Name == "Print Screen") Mapping.CaptureDown(key); // It only reports being let go.
+        Mapping.CaptureUp(key);
+        e.Handled = true; // Letting go of Space would press the button again.
+    }
+
+    private static OutputKey? KeyFrom(KeyEventArgs e) => KeySender.FromVirtualKey(KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key));
+
+    private void StopCapture(object sender, KeyboardFocusChangedEventArgs e) => Mapping.IsCapturing = false;
+
+    private void ShowChosenControl(object sender, SelectionChangedEventArgs e)
+    {
+        if (MappingList.SelectedItem is { } row) MappingList.ScrollIntoView(row);
+    }
+
+    /// <summary>The button drawn at a place on the live picture, or null where there's nothing to map.</summary>
+    private static (X56Unit Unit, string Control)? FindControl(object source)
+    {
+        ButtonChip? found = null;
+        for (var at = source as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            var shown = (at as FrameworkElement)?.DataContext;
+            found ??= shown switch { ButtonChip chip => chip, HatSection section => section.Button, StickPart stick => stick.Press, _ => null };
+            if (shown is HalfViewModel half) return found is null ? null : (half.Unit, found.Label);
+        }
+        return null;
+    }
+
+    private void ShowWhatCanBeMapped(object sender, MouseEventArgs e) => LivePanel.Cursor = FindControl(e.OriginalSource) is null ? null : Cursors.Hand;
+
+    private void MapClickedControl(object sender, MouseButtonEventArgs e)
+    {
+        if (FindControl(e.OriginalSource) is not { } picked) return;
+        var mode = ModeSwitch.FromControl(picked.Control);
+        if (mode is { } position) Mapping.ShowMode(position);
+        else Mapping.Select(picked.Unit, picked.Control);
+        MappingTab.IsSelected = true;
+        // The tab's contents aren't ready until it has been laid out.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (mode is not null) { ProfileBox.Focus(); return; }
+            MappingList.ScrollIntoView(Mapping.Selected);
+            CaptureButton.Focus();
+        });
     }
 
     private AxisSettingsViewModel Axes => (AxisSettingsViewModel)AxesTab.DataContext;
@@ -108,6 +189,8 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized) return;
         if (AxesTab.IsSelected)
             Axes.UpdateLive(unit => _halves.First(h => h.Feed.Unit == unit).Feed is { IsConnected: true } feed ? feed.Latest : null);
+        if (MappingTab.IsSelected && IsActive) Mapping.UpdateLive(unit => _halves.First(h => h.Feed.Unit == unit).Feed is { IsConnected: true } feed ? feed.Latest : null);
+        else Mapping.PauseLive();
         if (!LiveTab.IsSelected) return;
         foreach (var (feed, view) in _halves) view.Update(feed.Latest, feed.IsConnected, feed.Status);
     }

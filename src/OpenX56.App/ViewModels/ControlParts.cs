@@ -85,6 +85,8 @@ public sealed class HatSection(int index, ButtonChip? button, string diagonal) :
 {
     private bool _isOn;
 
+    /// <summary>Null for a diagonal, which is two buttons at once.</summary>
+    public ButtonChip? Button => button;
     /// <summary>How far to turn from the top, in degrees.</summary>
     public double Angle { get; } = index * 45;
     public string Description => button?.Description ?? diagonal;

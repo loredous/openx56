@@ -36,7 +36,6 @@ public sealed record AxisPreset(string Name, CurveProfile Profile, int Deadband,
 /// <summary>The user's own presets, each in its own JSON file. The file's name is the preset's name.</summary>
 public sealed class PresetStore(string folder)
 {
-    private const int MaximumNameLength = 60;
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true, RespectRequiredConstructorParameters = true, Converters = { new JsonStringEnumConverter(null, allowIntegerValues: false) },
@@ -65,39 +64,17 @@ public sealed class PresetStore(string folder)
     public bool Exists(string name) => File.Exists(PathFor(name));
 
     /// <returns>Null when a preset can have this name.</returns>
-    public static string? FindNameProblem(string name) => name.Trim() switch
-    {
-        "" => "Enter a name for the preset.",
-        { Length: > MaximumNameLength } => $"The name can't be longer than {MaximumNameLength} characters.",
-        var n when n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 => "The name can't contain any of these: \\ / : * ? \" < > |",
-        var n when n.StartsWith('.') || n.EndsWith('.') => "The name can't start or end with a period.",
-        var n when IsReserved(n) => "Windows reserves that name. Choose another one.",
-        _ => null,
-    };
+    public static string? FindNameProblem(string name) => NamedFiles.FindNameProblem(name, "preset");
 
     /// <exception cref="IOException">It couldn't be saved, or it exists and <paramref name="replace"/> is false.</exception>
     public void Save(AxisPreset preset, bool replace)
     {
         if (FindNameProblem(preset.Name) is { } problem) throw new ArgumentException(problem, nameof(preset));
-        Directory.CreateDirectory(folder);
-        // Write a separate file first, so that a failure can't damage an existing preset.
-        var temporary = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(
-                new Contents(preset.Profile, preset.Deadband, preset.XSaturation, preset.YSaturation, preset.Curvature), Options));
-            File.Move(temporary, PathFor(preset.Name), replace);
-        }
-        finally { File.Delete(temporary); }
+        NamedFiles.Save(folder, preset.Name, JsonSerializer.Serialize(
+            new Contents(preset.Profile, preset.Deadband, preset.XSaturation, preset.YSaturation, preset.Curvature), Options), replace);
     }
 
-    private string PathFor(string name) => Path.Combine(folder, name.Trim() + ".json");
-
-    private static bool IsReserved(string name)
-    {
-        var stem = name.Split('.')[0].Trim().ToUpperInvariant();
-        return stem is "CON" or "PRN" or "AUX" or "NUL" || (stem.Length == 4 && stem[..3] is ("COM" or "LPT") && char.IsDigit(stem[3]));
-    }
+    private string PathFor(string name) => NamedFiles.PathFor(folder, name);
 
     private static AxisPreset? Read(string path)
     {

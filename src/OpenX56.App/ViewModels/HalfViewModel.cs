@@ -62,14 +62,15 @@ public sealed class HalfViewModel : Observable
     public HalfViewModel(X56Unit unit)
     {
         var layout = ReportLayout.For(unit);
-        Name = unit.ToString();
+        Unit = unit;
         Axes = [.. layout.Axes.Select(a => new AxisRow(a))];
         Buttons = [.. layout.ButtonNames.Select((name, i) => name is null ? null : new ButtonChip(i + 1, name)).OfType<ButtonChip>()];
         Pov = layout.Hat is null ? [] : [.. new[] { "up", "right", "down", "left" }.Select(d => new ButtonChip(0, $"POV {d}"))];
         Parts = ControlPicture.For(unit, name => Buttons.Single(b => b.Label == name), name => Axes.Single(a => a.Name == name), Pov);
     }
 
-    public string Name { get; }
+    public X56Unit Unit { get; }
+    public string Name => Unit.ToString();
     public IReadOnlyList<AxisRow> Axes { get; }
     /// <summary>Leaves out the buttons that no control is known for, such as the stick's 15 to 17.</summary>
     public IReadOnlyList<ButtonChip> Buttons { get; }
