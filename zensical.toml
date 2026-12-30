@@ -1,0 +1,65 @@
+# Settings for the documentation site. See docs/contributing/building.md.
+[project]
+site_name = "OpenX56"
+site_url = "https://loredous.github.io/openx56/"
+site_description = "Free, open-source software for the Saitek and Logitech X56 HOTAS on Windows."
+repo_url = "https://github.com/loredous/openx56"
+repo_name = "loredous/openx56"
+edit_uri = "edit/main/docs/"
+copyright = "Copyright &copy; 2026 The OpenX56 contributors. MIT License."
+docs_dir = "docs"
+site_dir = "site"
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = "getting-started.md" },
+  { "Using the app" = [
+    { "Live input" = "app/live-input.md" },
+    { "Lighting" = "app/lighting.md" },
+    { "Mapping" = "app/mapping.md" },
+    { "Axis settings" = "app/axis-settings.md" },
+    { "Health check" = "app/health-check.md" },
+  ] },
+  { "Command-line tool" = "command-line.md" },
+  { "Driver" = [
+    { "About the driver" = "driver/index.md" },
+    { "Install it" = "driver/install.md" },
+  ] },
+  { "Troubleshooting" = "troubleshooting.md" },
+  { "Contributing" = [
+    { "How to help" = "contributing/index.md" },
+    { "Build and test" = "contributing/building.md" },
+    { "Hardware notes" = "contributing/hardware-notes.md" },
+    { "Code signing policy" = "code-signing.md" },
+  ] },
+]
+
+[project.theme]
+# The visitor's own fonts, so that pages load nothing from Google.
+font = false
+features = ["navigation.sections", "navigation.top", "navigation.footer", "content.action.edit", "content.code.copy"]
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+tables = {}
+toc.permalink = true
+pymdownx.highlight = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.snippets.check_paths = true
+pymdownx.superfences = {}

@@ -1,9 +1,15 @@
 # Code signing policy
 
-**OpenX56 releases aren't signed yet**, so Windows may warn about an unknown publisher. We plan to apply to the SignPath Foundation,
-which signs open-source projects for free. Nobody there has reviewed or approved OpenX56.
+> **SignPath doesn't sign releases yet.** It only accepts projects that already have a release, so we'll apply after the first one.
+> Until it approves OpenX56, GitHub Actions signs each build with a certificate that it makes for that build alone. Windows doesn't trust that
+> certificate, so it may warn about an unknown publisher. The rest of this page describes how signing will work after approval.
 
-These rules apply to every signed release once signing starts:
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Windows shows **SignPath Foundation** as the publisher of OpenX56. The foundation signs open-source projects for free, after checking that each
+file was built from the project's public source code. It doesn't develop or support OpenX56.
+
+These rules apply to every signed release:
 
 - Only files built from this repository's source code by its GitHub Actions workflow are signed. Files built on someone's own computer
   aren't, and neither are other projects' files.
@@ -13,9 +19,9 @@ These rules apply to every signed release once signing starts:
 
 ## Roles
 
-- **Authors** can change the source code: the project's maintainer.
-- **Reviewers** check every change that comes from anyone else, build scripts included: the project's maintainer.
-- **Approvers** approve each signed release: the project's maintainer.
+- **Authors** can change the source code: [loredous](https://github.com/loredous).
+- **Reviewers** check every change that comes from anyone else, build scripts included: [loredous](https://github.com/loredous).
+- **Approvers** approve each signed release: [loredous](https://github.com/loredous).
 
 ## Privacy
 
