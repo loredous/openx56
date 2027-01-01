@@ -1,0 +1,68 @@
+; The test driver, which acts as a pretend X56. It doesn't match a real one, so installing it can't change how a real X56 works.
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+CatalogFile = OpenX56Test.cat
+DriverVer   = 12/29/2026,0.1.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%Provider% = Models,NTamd64.10.0...22000
+
+[Models.NTamd64.10.0...22000]
+%Stick%    = Install,root\OpenX56TestStick
+%Throttle% = Install,root\OpenX56TestThrottle
+
+[SourceDisksNames]
+1 = %Disk%
+
+[SourceDisksFiles]
+OpenX56Test.dll = 1
+
+[DestinationDirs]
+DriverFiles = 13
+
+[DriverFiles]
+OpenX56Test.dll
+
+[Install.NT]
+CopyFiles = DriverFiles
+Include   = mshidumdf.inf,wudfrd.inf
+Needs     = MsHidUmdf.NT,WUDFRD_LowerFilter.NT
+
+[Install.NT.HW]
+Include = mshidumdf.inf,wudfrd.inf
+Needs   = MsHidUmdf.NT.HW,WUDFRD_LowerFilter.NT.HW
+AddReg  = Settings
+
+[Settings]
+; Keeps the stick and throttle in one process.
+HKR,"WUDF","DeviceGroupId",0x00000000,"OpenX56Test"
+
+[Install.NT.Services]
+Include = mshidumdf.inf,wudfrd.inf
+Needs   = MsHidUmdf.NT.Services,WUDFRD_LowerFilter.NT.Services
+
+[Install.NT.Filters]
+Include = wudfrd.inf
+Needs   = WUDFRD_LowerFilter.NT.Filters
+
+[Install.NT.Wdf]
+UmdfService                 = OpenX56Test,UmdfInstall
+UmdfServiceOrder            = OpenX56Test
+UmdfKernelModeClientPolicy  = AllowKernelModeClients
+UmdfFileObjectPolicy        = AllowNullAndUnknownFileObjects
+UmdfMethodNeitherAction     = Copy
+UmdfFsContextUsePolicy      = CanUseFsContext2
+
+[UmdfInstall]
+UmdfLibraryVersion = 2.33.0
+ServiceBinary      = %13%\OpenX56Test.dll
+
+[Strings]
+Provider = "OpenX56"
+Disk     = "OpenX56 test driver"
+Stick    = "OpenX56 pretend stick"
+Throttle = "OpenX56 pretend throttle"

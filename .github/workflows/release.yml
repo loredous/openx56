@@ -1,8 +1,11 @@
 name: Release
 
-# Started by hand from the Actions tab. It makes a draft, which nobody else can see until a maintainer publishes it.
+# Publish a release on GitHub with a new tag such as v0.2.0, and this builds that version, signs it and attaches its files.
+# Until the files are there, the release is marked as a pre-release, so that nobody is offered an empty one as the latest.
+# If something fails, it stays that way. Fix the cause, then use "Re-run failed jobs".
 on:
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -10,43 +13,89 @@ permissions:
 concurrency:
   group: release
 
-jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/build.yml
+env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.event.release.tag_name }}
 
-  draft:
-    needs: build
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Mark it as a pre-release until its files are attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --prerelease
+      - name: Take the version from the tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          part='(0|[1-9][0-9]{0,3})'
+          if ! [[ "$TAG" =~ ^v$part\.$part\.$part$ ]]; then
+            echo "::error::The tag has to look like v0.2.0, not $TAG."
+            exit 1
+          fi
+          # Everything signed has to come from main.
+          status=$(gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" --jq .status)
+          if [[ "$status" != identical && "$status" != behind ]]; then
+            echo "::error::$TAG isn't on the main branch."
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+    secrets:
+      SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+
+  attach:
+    needs: [check, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.check.outputs.version }}
       THUMBPRINT: ${{ needs.build.outputs.thumbprint }}
+      WAS_PRERELEASE: ${{ github.event.release.prerelease }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: OpenX56
-          path: OpenX56
-      - name: Make the zip file and a draft release
+          name: release
+          path: release
+      - name: Attach the files and finish the release
         run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            echo "::error::v$VERSION already has a release. Change the version in Directory.Build.props first."
-            exit 1
-          fi
-          file="OpenX56-$VERSION.zip"
-          (cd OpenX56 && zip -qr "../$file" .)
-          cat > notes.md <<NOTES
-          Needs Windows 11 and Microsoft's [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for x64.
+          setup="OpenX56-Setup-$VERSION.exe" zip="OpenX56-$VERSION.zip"
+          marker='<!-- Added by the release workflow -->'
+          # Running this again replaces what it added before.
+          printf "%s\n" "$(gh release view "$TAG" --json body --jq .body | tr -d "\r" | sed "/^$marker\$/,\$d")" > notes.md
+          cat >> notes.md <<NOTES
+
+          $marker
+          ## Download
+
+          - **\`$setup\`** installs OpenX56 on Windows 11, and its driver if you choose it. Most people want this one.
+          - \`$zip\` is only the app, without an installer. It needs Microsoft's [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for x64.
+
           See [Getting started](https://loredous.github.io/openx56/getting-started/) to install, update or remove it.
 
-          **Windows doesn't trust this release's signature.** It uses a certificate that the build made for itself, so Windows may warn about
-          an unknown publisher. See the [code signing policy](https://loredous.github.io/openx56/code-signing/).
+          **Windows doesn't trust this release's signature**, because OpenX56 uses its own certificate for now. It may warn about an unknown publisher.
+          See the [code signing policy](https://loredous.github.io/openx56/code-signing/).
 
-          - SHA-256 of \`$file\`: \`$(sha256sum "$file" | cut -d' ' -f1)\`
+          - SHA-256 of \`$setup\`: \`$(sha256sum "release/$setup" | cut -d' ' -f1)\`
+          - SHA-256 of \`$zip\`: \`$(sha256sum "release/$zip" | cut -d' ' -f1)\`
           - Certificate thumbprint: \`$THUMBPRINT\`
           NOTES
-          gh release create "v$VERSION" "$file" --draft --target "$GITHUB_SHA" --title "OpenX56 $VERSION" --notes-file notes.md
+          gh release upload "$TAG" "release/$setup" "release/$zip" --clobber
+          gh release edit "$TAG" --notes-file notes.md
+          if [[ "$WAS_PRERELEASE" == false ]]; then gh release edit "$TAG" --prerelease=false --latest; fi

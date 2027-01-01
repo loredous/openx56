@@ -12,14 +12,13 @@ is experimental and has only been tested on one stick and one throttle, so use i
 
 ## Installing and removing
 
-1. Install Microsoft's [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for x64. OpenX56 needs Windows 11.
-2. Download the zip file from the [latest release](https://github.com/loredous/openx56/releases/latest) and extract it to a folder.
-3. Start `OpenX56.App.exe`.
+1. Download `OpenX56-Setup` from the [latest release](https://github.com/loredous/openx56/releases/latest). OpenX56 needs Windows 11.
+2. Run it, and choose whether to install the optional driver too.
 
-There's no installer. OpenX56 adds no driver or service, and doesn't start with Windows. [Getting started](https://loredous.github.io/openx56/getting-started/) shows how to
+OpenX56 doesn't start with Windows. [Getting started](https://loredous.github.io/openx56/getting-started/) shows how to
 check a download's signature and how to update.
 
-To remove it, close OpenX56 and delete its folder. Your presets, mapping profiles and axis backups are in `Documents\OpenX56`; delete that
+To remove it, uninstall OpenX56 in Windows' Settings, which removes the driver too. Your presets, mapping profiles and axis backups are in `Documents\OpenX56`; delete that
 folder too if you don't want them. The lighting color and axis settings are stored in the X56 itself, so they stay as you left them. To
 change those, do it in OpenX56 before removing it.
 
@@ -34,7 +33,8 @@ change those, do it in OpenX56 before removing it.
 
 There's also a [command-line tool](https://loredous.github.io/openx56/command-line/). If something doesn't work, see [Troubleshooting](https://loredous.github.io/openx56/troubleshooting/).
 
-A [driver](https://loredous.github.io/openx56/driver/) that maps controls without the app running is planned. It doesn't exist yet.
+An optional [driver](https://loredous.github.io/openx56/driver/) maps controls without the app running, and removes most of the false presses that some throttles make. It's new,
+and has only been tested on one X56.
 
 What we've learned about the hardware, and how sure we are, is in the [hardware notes](https://loredous.github.io/openx56/contributing/hardware-notes/).
 
@@ -56,12 +56,12 @@ You need the .NET 10 SDK.
 
 The tests don't need an X56. See [Build and test](https://loredous.github.io/openx56/contributing/building/) for more.
 
-`build/publish.ps1` builds the files for a release into `artifacts\OpenX56`.
+The scripts in `build` make the driver, the installer and the files for a release.
 
 ## Code signing policy
 
 > **SignPath doesn't sign releases yet.** It only accepts projects that already have a release, so we'll apply after the first one.
-> Until then, releases have a self-made certificate that Windows doesn't trust.
+> Until then, releases have OpenX56's own certificate, which Windows doesn't trust.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 

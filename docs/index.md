@@ -8,7 +8,7 @@ stick and throttle are doing, sets their lighting, changes how each axis respond
 [Download OpenX56](https://github.com/loredous/openx56/releases/latest){ .md-button .md-button--primary }
 [Get started](getting-started.md){ .md-button }
 
-OpenX56 is free, needs no installer and sends nothing over the network. See [how releases are signed](#code-signing-policy).
+OpenX56 is free and sends nothing over the network. See [how releases are signed](#code-signing-policy).
 
 ## What it does
 
@@ -20,7 +20,8 @@ OpenX56 is free, needs no installer and sends nothing over the network. See [how
 | [Axis settings](app/axis-settings.md) | Change an axis's deadband, saturation and curve |
 | [Health check](app/health-check.md) | Find out why Windows or a game can't see the X56 |
 
-There's also a [command-line tool](command-line.md), and a [driver](driver/index.md) is planned.
+There's also a [command-line tool](command-line.md), and an optional [driver](driver/index.md) that maps
+controls without the app running and removes most of the throttle's false presses.
 
 !!! warning "Early software"
 
@@ -37,8 +38,8 @@ There's also a [command-line tool](command-line.md), and a [driver](driver/index
 
 !!! note "SignPath doesn't sign releases yet"
 
-    It only accepts projects that already have a release, so we'll apply after the first one. Until then, releases have a self-made certificate
-    that Windows doesn't trust.
+    It only accepts projects that already have a release, so we'll apply after the first one. Until then, releases have
+    OpenX56's own certificate, which Windows doesn't trust.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 

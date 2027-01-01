@@ -4,15 +4,19 @@ using Microsoft.Win32.SafeHandles;
 using OpenX56.Core.Configuration;
 using OpenX56.Core.Input;
 using OpenX56.Core.Lighting;
+using OpenX56.Core.Mapping;
 
 namespace OpenX56.Core.Windows;
 
-public sealed record HidInterface(string Path, X56Unit Unit, ushort UsagePage, ushort Usage, int InputReportLength)
+public sealed record HidInterface(string Path, X56Unit Unit, ushort UsagePage, ushort Usage, int InputReportLength, int FeatureReportLength = 0)
 {
     public bool IsJoystick => UsagePage == 1 && Usage == 4;
 
     /// <summary>The vendor-defined interface that declares the configuration messages.</summary>
     public bool IsConfiguration => UsagePage == 0xFF00 && Usage == 1;
+
+    /// <summary>Whether the joystick comes through the OpenX56 driver, which adds feature reports to it. The X56's own has none.</summary>
+    public bool IsDriver => IsJoystick && FeatureReportLength > 0;
 }
 
 /// <summary>
@@ -58,7 +62,7 @@ public static class HidDevice
         {
             if (X56Ids.FromDeviceId(path) is not { } unit) continue;
             var caps = WithDescriptor(path, GetCaps);
-            found.Add(new HidInterface(path, unit, U16(caps, 2), U16(caps, 0), U16(caps, 4)));
+            found.Add(new HidInterface(path, unit, U16(caps, 2), U16(caps, 0), U16(caps, 4), U16(caps, 8)));
         }
         return found;
     }
@@ -128,6 +132,31 @@ public static class HidDevice
         }
     }
 
+    /// <summary>Gives the OpenX56 driver a <see cref="DriverTable"/>. This goes to the driver on this PC, and never to the X56.</summary>
+    public static void SendMappings(HidInterface driver, byte[] table)
+    {
+        RequireDriver(driver);
+        var report = DriverTable.ToReport(table);
+        using var handle = Open(driver.Path, MetadataOnly, 0);
+        if (!HidD_SetFeature(handle, report, (uint)report.Length)) throw new Win32Exception();
+    }
+
+    /// <summary>Asks the OpenX56 driver, not the X56, what it's doing.</summary>
+    public static DriverStatus ReadDriverStatus(HidInterface driver)
+    {
+        RequireDriver(driver);
+        var report = new byte[driver.FeatureReportLength]; // Windows wants a buffer as long as the largest one.
+        report[0] = DriverStatus.ReportId;
+        using var handle = Open(driver.Path, MetadataOnly, 0);
+        if (!HidD_GetFeature(handle, report, (uint)report.Length)) throw new Win32Exception();
+        return new(U16(report, 1), U16(report, 3));
+    }
+
+    private static void RequireDriver(HidInterface device)
+    {
+        if (!device.IsDriver) throw new ArgumentException("This needs a joystick that uses the OpenX56 driver.", nameof(device));
+    }
+
     /// <summary>Checks whether Windows lists the interface that receives tables. The device isn't contacted.</summary>
     public static bool CanReceiveTables(X56Unit unit) => BulkConnection.Find(unit) is not null;
 
@@ -171,8 +200,8 @@ public static class HidDevice
 
         var actual = WithDescriptor(device.Path, ReadFields);
         var differences = new List<string>();
-        if (device.InputReportLength != expected.ReportLength)
-            differences.Add($"report is {device.InputReportLength} bytes, expected {expected.ReportLength}");
+        var length = device.IsDriver ? expected.DriverReportLength : expected.ReportLength;
+        if (device.InputReportLength != length) differences.Add($"report is {device.InputReportLength} bytes, expected {length}");
         foreach (var name in wanted.Keys.Union(actual.Keys))
         {
             if (!actual.TryGetValue(name, out var a)) differences.Add($"{name} is missing");
@@ -194,6 +223,7 @@ public static class HidDevice
         if (valueCount > 0) CheckParser(HidP_GetValueCaps(0, values, ref valueCount, data));
         for (var at = 0; at < valueCount * CapsSize; at += CapsSize)
         {
+            if (U16(values, at) >= 0xFF00) continue; // The OpenX56 driver's private part
             ushort size = U16(values, at + 18), usage = U16(values, at + 56);
             var report = new byte[length];
             report[0] = values[at + 2];

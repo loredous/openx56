@@ -1,0 +1,69 @@
+; Replaces Windows' own driver for the X56's joystick interfaces. Its lights and settings are on other interfaces, which this leaves alone.
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+CatalogFile = OpenX56.cat
+DriverVer   = 12/29/2026,0.1.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%Provider% = Models,NTamd64.10.0...22000
+
+[Models.NTamd64.10.0...22000]
+%Stick%    = Install,USB\VID_0738&PID_2221&MI_00
+%Throttle% = Install,USB\VID_0738&PID_A221&MI_00
+
+[SourceDisksNames]
+1 = %Disk%
+
+[SourceDisksFiles]
+OpenX56.dll = 1
+
+[DestinationDirs]
+DriverFiles = 13
+
+[DriverFiles]
+OpenX56.dll
+
+[Install.NT]
+CopyFiles = DriverFiles
+Include   = mshidumdf.inf,wudfrd.inf
+Needs     = MsHidUmdf.NT,WUDFRD_LowerFilter.NT
+
+[Install.NT.HW]
+Include = mshidumdf.inf,wudfrd.inf
+Needs   = MsHidUmdf.NT.HW,WUDFRD_LowerFilter.NT.HW
+AddReg  = Settings
+
+[Settings]
+; Keeps the stick and throttle in one process.
+HKR,"WUDF","DeviceGroupId",0x00000000,"OpenX56"
+
+[Install.NT.Services]
+Include = mshidumdf.inf,wudfrd.inf
+Needs   = MsHidUmdf.NT.Services,WUDFRD_LowerFilter.NT.Services
+
+[Install.NT.Filters]
+Include = wudfrd.inf
+Needs   = WUDFRD_LowerFilter.NT.Filters
+
+[Install.NT.Wdf]
+UmdfService                 = OpenX56,UmdfInstall
+UmdfServiceOrder            = OpenX56
+UmdfDispatcher              = NativeUSB
+UmdfKernelModeClientPolicy  = AllowKernelModeClients
+UmdfFileObjectPolicy        = AllowNullAndUnknownFileObjects
+UmdfMethodNeitherAction     = Copy
+UmdfFsContextUsePolicy      = CanUseFsContext2
+
+[UmdfInstall]
+UmdfLibraryVersion = 2.33.0
+ServiceBinary      = %13%\OpenX56.dll
+
+[Strings]
+Provider = "OpenX56"
+Disk     = "OpenX56 driver"
+Stick    = "X56 stick (OpenX56)"
+Throttle = "X56 throttle (OpenX56)"

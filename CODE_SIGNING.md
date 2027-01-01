@@ -1,8 +1,8 @@
 # Code signing policy
 
 > **SignPath doesn't sign releases yet.** It only accepts projects that already have a release, so we'll apply after the first one.
-> Until it approves OpenX56, GitHub Actions signs each build with a certificate that it makes for that build alone. Windows doesn't trust that
-> certificate, so it may warn about an unknown publisher. The rest of this page describes how signing will work after approval.
+> Until it approves OpenX56, GitHub Actions signs releases with OpenX56's own certificate, called *OpenX56 (self-signed)*. Windows doesn't trust
+> that certificate, so it may warn about an unknown publisher. The driver's installer trusts it only while installing. The rest of this page describes how signing will work after approval.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 

@@ -1,6 +1,7 @@
 # Mapping controls to keys
 
-The Mapping tab makes the X56's buttons, hats and switches press keys or mouse buttons. No driver is needed, and nothing is sent to the X56.
+The Mapping tab makes the X56's buttons, hats and switches press keys or mouse buttons. It works without a driver, and nothing is sent to the
+X56. The optional [OpenX56 driver](../driver/index.md) does the same job better.
 
 ![The Mapping tab, with the trigger set to press Space](../images/mapping.png)
 
@@ -17,6 +18,8 @@ For mouse buttons, and keys that can't be captured such as the number pad's Ente
 !!! note "Mapping is off each time OpenX56 starts"
 
     Turn on **Send keys** when you want it. Mapping stops when you close OpenX56, and pauses while OpenX56's own window is in front.
+
+    With the driver, it keeps working after you close OpenX56, until you turn it off or restart Windows.
 
 ## Hold or tap
 
@@ -40,11 +43,14 @@ let go. Until the throttle has reported where the switch is, M1's profile applie
 
 ## Things to know
 
-- **The game still sees the X56's own buttons.** If a control does two things, clear its binding in the game.
-- **Programs running as administrator** don't receive the keys unless OpenX56 runs as administrator too. Windows gives no warning.
-- **Anti-cheat:** some online games don't allow simulated keys. Check the game's rules first.
+- **The X56's own buttons:** without the driver, the game still sees them too. If a control does two things, clear its binding in the game.
+  With the driver, games see only the key.
+- **Programs running as administrator** don't receive the keys unless you use the driver, or OpenX56 runs as administrator too. Windows gives
+  no warning.
+- **Anti-cheat:** some online games don't allow mapped keys. Check the game's rules first.
 - **Key names** are the ones on a US keyboard. Pause can't be mapped.
-- **Stuck keys:** OpenX56 lets go of everything when it closes or the X56 is unplugged. If you end it from Task Manager, a key can stay
+- **Long combinations:** the driver can press up to 8 keys for a control.
+- **Stuck keys:** without the driver, OpenX56 lets go of everything when it closes or the X56 is unplugged. If you end it from Task Manager, a key can stay
   down. Press that key on your keyboard to clear it.
 
 Mapping hasn't been tested in a game yet. [Tell us](../contributing/index.md) how it goes.

@@ -32,12 +32,16 @@ Check these in order:
 1. **Send keys** is on. It's off each time OpenX56 starts.
 2. The game's window is in front. Mapping pauses while OpenX56's is.
 3. The [Mode switch](app/mapping.md#use-the-mode-switch-to-change-profiles) is at the position whose profile you set up.
-4. The game isn't running as administrator. If it is, OpenX56 must be too.
+4. The game isn't running as administrator. If it is, OpenX56 must be too, unless you use the driver.
 5. The key works in Notepad. If it does, the game may be ignoring simulated keys.
 
 ## A control does two things in a game
 
-The game sees both the mapped key and the X56's own button. Clear the button's binding in the game.
+Without the [driver](driver/index.md), the game sees both the mapped key and the X56's own button. Clear the button's binding in the game.
+
+## The throttle presses buttons by itself
+
+If it happens while you move the levers, the [driver](driver/index.md#false-presses-on-the-throttle) removes most of these false presses.
 
 ## A key is stuck
 

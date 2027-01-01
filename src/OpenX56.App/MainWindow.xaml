@@ -250,7 +250,7 @@
                             <ComboBox x:Name="KeyBox" ItemsSource="{Binding KeyNames}" SelectedItem="{Binding ChosenKey}" MinWidth="200" HorizontalAlignment="Left" MaxDropDownHeight="360" />
                             <CheckBox Content="_Tap once instead of holding" IsChecked="{Binding IsTap}" IsEnabled="{Binding Selected.IsMapped, FallbackValue=False}" Margin="0,16,0,0" />
                             <TextBlock Text="Normally the key is held for as long as the control is on. Use a tap for switches that stay on." Style="{StaticResource Secondary}" FontSize="12" />
-                            <TextBlock Text="The game still sees the X56's own button too, so clear its binding in the game if both do something. Some online games don't allow simulated keys."
+                            <TextBlock Text="{Binding GameText}"
                                        Style="{StaticResource Secondary}" FontSize="12" Margin="0,16,0,0" />
                         </StackPanel>
                     </Border>

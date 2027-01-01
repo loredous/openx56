@@ -1,36 +1,48 @@
-# Signs OpenX56's programs with a certificate made for this one run. Windows doesn't trust it, so this only shows whether a file
-# was changed after the build. The private key is never saved outside this run, so nobody can sign anything else with it.
-param([Parameter(Mandatory)][string]$Folder)
+# Signs OpenX56's own programs. The certificate comes from the SIGNING_CERTIFICATE (a .pfx file as base64) and SIGNING_PASSWORD
+# environment variables, which GitHub Actions fills in from its secrets. Without them, it makes one for this run and never saves its key.
+# Windows doesn't trust either kind, so a signature only shows whether a file was changed, and whether two files came from the same key.
+#   -Folder  signs the OpenX56 programs in these folders. Files from other projects are left alone.
+#   -File    signs one program, whatever its name ends in. Inno Setup uses it for the installer.
+#   -Inf2Cat the path of the driver kit's Inf2Cat.exe, for a driver's folder. It lists the signed files in a catalog, which is signed last.
+param([string[]]$Folder, [string]$File, [string]$Inf2Cat)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\certificate.ps1"
 
-# .cat is for the planned driver. Its catalog must be made after its other files are signed.
-$files = @(Get-ChildItem $Folder -Include *.exe, *.dll, *.cat -Recurse | Sort-Object { $_.Extension -eq '.cat' })
+$files = @(if ($File) { Get-Item -LiteralPath $File } else { Get-ChildItem $Folder -Include OpenX56*.exe, OpenX56*.dll -Recurse })
 if ($files.Count -eq 0) { throw "There's nothing to sign in $Folder." }
 
-$rsa = [Security.Cryptography.RSA]::Create(3072)
-$request = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=OpenX56 (self-signed)', $rsa,
-    [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
-$codeSigning = [Security.Cryptography.OidCollection]::new()
-[void]$codeSigning.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))
-$request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($codeSigning, $true))
-$request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new('DigitalSignature', $true))
-$request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
-$now = [DateTimeOffset]::UtcNow
-$made = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(5))
+if ($env:SIGNING_CERTIFICATE) { $bytes = [Convert]::FromBase64String($env:SIGNING_CERTIFICATE); $password = $env:SIGNING_PASSWORD }
+else { $password = ''; $bytes = New-CertificateFile $password 5 }
 # Windows can't sign with a key that's only in memory. This keeps it in a temporary key file, which Dispose deletes.
-$certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($made.Export('Pfx', ''), '')
+$certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($bytes, $password)
+
+function Add-Signature($file) {
+    [void](Set-AuthenticodeSignature $file.FullName -Certificate $certificate -HashAlgorithm SHA256)
+    $signature = Get-AuthenticodeSignature $file.FullName
+    # UnknownError is how Windows reports an intact signature from a certificate it doesn't trust.
+    if ($signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint -or $signature.Status -notin 'UnknownError', 'NotTrusted') {
+        throw "$($file.Name) wasn't signed: $($signature.Status), $($signature.StatusMessage)"
+    }
+    Write-Host "Signed $($file.Name)"
+}
 try {
-    foreach ($file in $files) {
-        [void](Set-AuthenticodeSignature $file.FullName -Certificate $certificate -HashAlgorithm SHA256)
-        $signature = Get-AuthenticodeSignature $file.FullName
-        # UnknownError is how Windows reports an intact signature from a certificate it doesn't trust.
-        if ($signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint -or $signature.Status -notin 'UnknownError', 'NotTrusted') {
-            throw "$($file.Name) wasn't signed: $($signature.Status), $($signature.StatusMessage)"
+    if (-not $certificate.HasPrivateKey -or $certificate.NotAfter -lt (Get-Date)) { throw 'The signing certificate has no private key, or has expired.' }
+    if ($File) {
+        # Windows goes by the name's ending, and Inno Setup's unfinished files end in .tmp.
+        $copy = Join-Path ([IO.Path]::GetTempPath()) "$([Guid]::NewGuid()).exe"
+        try {
+            Copy-Item -LiteralPath $files[0].FullName $copy
+            Add-Signature (Get-Item $copy)
+            Copy-Item $copy $files[0].FullName -Force
         }
-        Write-Host "Signed $($file.Name)"
+        finally { Remove-Item $copy -ErrorAction SilentlyContinue }
+    }
+    else { foreach ($one in $files) { Add-Signature $one } }
+    if ($Inf2Cat) {
+        & $Inf2Cat /driver:"$((Resolve-Path $Folder).Path)" /os:10_CO_X64,10_NI_X64,10_GE_X64 /uselocaltime | Write-Host
+        if ($LASTEXITCODE -ne 0) { throw "The driver's catalog couldn't be made." }
+        Get-ChildItem $Folder -Filter *.cat | ForEach-Object { Add-Signature $_ }
     }
     $certificate.Thumbprint
 }
-finally {
-    $certificate.Dispose(); $made.Dispose(); $rsa.Dispose()
-}
+finally { $certificate.Dispose() }

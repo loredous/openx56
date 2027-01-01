@@ -31,12 +31,13 @@ public sealed record MappingProfile(string Name, IReadOnlyList<ControlMapping> M
 /// <summary>The controls that can press keys: every named button except the Mode switch, and the POV hat's four directions.</summary>
 public static class MappableControls
 {
-    private static readonly string[] Pov = ["POV up", "POV right", "POV down", "POV left"];
+    /// <summary>Clockwise from up.</summary>
+    internal static IReadOnlyList<string> PovNames { get; } = ["POV up", "POV right", "POV down", "POV left"];
 
     public static IReadOnlyList<string> For(X56Unit unit)
     {
         var layout = ReportLayout.For(unit);
-        return [.. layout.ButtonNames.OfType<string>().Where(IsMappable), .. layout.Hat is null ? [] : Pov];
+        return [.. layout.ButtonNames.OfType<string>().Where(IsMappable), .. layout.Hat is null ? [] : PovNames];
     }
 
     private static bool IsMappable(string name) => ModeSwitch.FromControl(name) is null;
@@ -45,10 +46,10 @@ public static class MappableControls
     public static IReadOnlySet<string> Pressed(ControllerState state)
     {
         var on = state.PressedButtons.Select(b => state.Layout.ButtonNames[b - 1]).OfType<string>().Where(IsMappable).ToHashSet();
-        if (state.Hat is HatDirection.Up or HatDirection.UpLeft or HatDirection.UpRight) on.Add(Pov[0]);
-        if (state.Hat is HatDirection.Right or HatDirection.UpRight or HatDirection.DownRight) on.Add(Pov[1]);
-        if (state.Hat is HatDirection.Down or HatDirection.DownLeft or HatDirection.DownRight) on.Add(Pov[2]);
-        if (state.Hat is HatDirection.Left or HatDirection.UpLeft or HatDirection.DownLeft) on.Add(Pov[3]);
+        if (state.Hat is HatDirection.Up or HatDirection.UpLeft or HatDirection.UpRight) on.Add(PovNames[0]);
+        if (state.Hat is HatDirection.Right or HatDirection.UpRight or HatDirection.DownRight) on.Add(PovNames[1]);
+        if (state.Hat is HatDirection.Down or HatDirection.DownLeft or HatDirection.DownRight) on.Add(PovNames[2]);
+        if (state.Hat is HatDirection.Left or HatDirection.UpLeft or HatDirection.DownLeft) on.Add(PovNames[3]);
         return on;
     }
 }

@@ -49,6 +49,7 @@ public sealed class ModeChoice(ModePosition position, Action<ModePosition> selec
 public sealed class MappingViewModel : Observable
 {
     private readonly MappingEngine _engine;
+    private readonly DriverMappings? _driver;
     private readonly ProfileStore _store;
     private readonly ModeStore _modeStore;
     private readonly Dictionary<X56Unit, IReadOnlySet<string>> _seen = [];
@@ -60,9 +61,9 @@ public sealed class MappingViewModel : Observable
     private string _newName = "", _status = "";
     private bool _isCapturing;
 
-    public MappingViewModel(MappingEngine engine, ProfileStore store, ModeStore modeStore)
+    public MappingViewModel(MappingEngine engine, ProfileStore store, ModeStore modeStore, DriverMappings? driver = null)
     {
-        (_engine, _store, _modeStore) = (engine, store, modeStore);
+        (_engine, _store, _modeStore, _driver) = (engine, store, modeStore, driver);
         Modes = [.. ModeSwitch.Positions.Select(p => new ModeChoice(p, ShowMode))];
         Rows = [.. X56Ids.AllUnits.SelectMany(u => MappableControls.For(u).Select(c => new MappingRow(u, c)))];
         RowList = new ListCollectionView(Rows.ToList());
@@ -87,7 +88,8 @@ public sealed class MappingViewModel : Observable
 
     public string Status { get => _status; private set => Set(ref _status, value); }
     public string TabName => IsOn ? "Mapping (on)" : "Mapping";
-    public string StateText => _engine.Problem is { } problem && IsOn ? problem
+    public string StateText => (_driver?.Problem ?? _engine.Problem) is { } problem && IsOn ? problem
+        : IsOn && _driver is { IsInUse: true } ? "On. The driver presses the keys, even after OpenX56 closes. They stop while this window is in front."
         : IsOn ? "On. Keys are sent while another window is in front, and stop when OpenX56 closes."
         : "Off. Nothing is sent.";
     public string ModeText => _engine.Mode is { } mode ? $"The switch is at {mode}." : "The switch's position isn't known until the throttle is used, so M1 applies.";
@@ -101,6 +103,7 @@ public sealed class MappingViewModel : Observable
         set
         {
             _engine.IsOn = value;
+            if (_driver is not null) _driver.IsOn = value;
             NotifyState();
         }
     }
@@ -116,6 +119,11 @@ public sealed class MappingViewModel : Observable
         }
     }
 
+    /// <summary>What a game sees of the selected control, which depends on the driver.</summary>
+    public string GameText => (Selected is { } row && _driver?.IsUsedBy(row.Unit) == true
+        ? "While Send keys is on, games see the key instead of the X56's own button."
+        : "The game still sees the X56's own button too, so clear its binding in the game if both do something.")
+        + " Some online games don't allow mapped keys.";
     public bool HasSelection => Selected is not null;
     public bool HasNoSelection => Selected is null;
     public string KeysText => Selected is { IsMapped: true } row ? row.KeysText : "Nothing";
@@ -216,6 +224,7 @@ public sealed class MappingViewModel : Observable
     {
         Notify(nameof(StateText)); // A key may have failed.
         Notify(nameof(ModeText));
+        Notify(nameof(GameText)); // That half may have been plugged in or unplugged.
         if (!IsCapturing && _engine.Mode is { } mode && mode != _followed) ShowMode(mode);
         foreach (var unit in X56Ids.AllUnits)
         {
@@ -296,8 +305,12 @@ public sealed class MappingViewModel : Observable
         NotifySelected();
     }
 
-    private void UpdateEngine() =>
-        _engine.SetMappings(Modes.Where(m => m.Profile is not null).ToDictionary(m => m.Position, m => _profiles[m.Profile!]));
+    private void UpdateEngine()
+    {
+        var profiles = Modes.Where(m => m.Profile is not null).ToDictionary(m => m.Position, m => _profiles[m.Profile!]);
+        _engine.SetMappings(profiles);
+        _driver?.SetMappings(profiles);
+    }
 
     /// <returns>The status to show, with a problem added if there was one.</returns>
     private string SaveModes(string status)

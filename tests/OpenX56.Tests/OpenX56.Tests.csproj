@@ -19,4 +19,8 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\src\OpenX56.Driver\Mapper.cpp" Link="Driver\Mapper.cpp" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\OpenX56.Driver\Reports.h" Link="Driver\Reports.h" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

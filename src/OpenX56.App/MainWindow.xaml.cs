@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(33) };
 
     private readonly MappingEngine _mapping = new(KeySender.Send, KeySender.GetRepeat);
+    private readonly DriverMappings _driver = new(HidDevice.SendMappings, HidDevice.ReadDriverStatus);
     private bool _isLeaving;
 
     /// <summary>Asks a yes or no question. Replaced when testing the window.</summary>
@@ -39,19 +40,30 @@ public partial class MainWindow : Window
             (unit, axis) => Task.Run(() => AxisSettings.ReadAsync(unit, axis)),
             (unit, axis, wanted) => Task.Run(() => AxisChanger.ForDevice(AxisChanger.DefaultBackupFolder).ChangeAsync(unit, axis, wanted)),
             new PresetStore(PresetStore.DefaultFolder));
-        MappingTab.DataContext = new MappingViewModel(_mapping, new ProfileStore(ProfileStore.DefaultFolder), new ModeStore(ModeStore.DefaultFolder));
+        MappingTab.DataContext = new MappingViewModel(_mapping, new ProfileStore(ProfileStore.DefaultFolder), new ModeStore(ModeStore.DefaultFolder), _driver);
+        _driver.WasAlreadyOn += () => Dispatcher.BeginInvoke(() => Mapping.IsOn = true);
         foreach (var (feed, _) in _halves)
         {
             // Every report counts here, because a quick press could come and go between two redraws.
             feed.ReportReceived += (_, state) => _mapping.Update(feed.Unit, state);
-            feed.StatusChanged += status => { if (status != "connected") _mapping.Update(feed.Unit, null); };
+            feed.StatusChanged += status =>
+            {
+                if (status != "connected")
+                {
+                    _mapping.Update(feed.Unit, null);
+                    _driver.Disconnect(feed.Unit);
+                    return;
+                }
+                _mapping.LeaveToDriver(feed.Unit, feed.Driver is not null);
+                _driver.Connect(feed.Unit, feed.Driver);
+            };
         }
         // For the whole app, so that mapped keys can't answer its messages either.
-        Application.Current.Activated += (_, _) => _mapping.IsPaused = true;
+        Application.Current.Activated += (_, _) => _mapping.IsPaused = _driver.IsPaused = true;
         Application.Current.Deactivated += (_, _) =>
         {
             Mapping.IsCapturing = false;
-            _mapping.IsPaused = false;
+            _mapping.IsPaused = _driver.IsPaused = false;
         };
         // Without this, a key that's held during a crash would stay down.
         AppDomain.CurrentDomain.UnhandledException += (_, _) => _mapping.Dispose();
@@ -70,6 +82,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _mapping.Dispose();
+            _driver.Close(); // Unlike the engine, it keeps pressing keys after this.
             _refresh.Stop();
             _closing.Cancel();
         };

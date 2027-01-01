@@ -22,6 +22,7 @@ public sealed class MappingEngine : IDisposable
     private readonly Dictionary<(X56Unit Unit, string Control), IReadOnlyList<OutputKey>> _holding = [];
     private readonly Dictionary<OutputKey, int> _down = [];
     private Dictionary<ModePosition, Dictionary<(X56Unit Unit, string Control), (IReadOnlyList<OutputKey> Keys, PressStyle Press)>> _byMode = [];
+    private readonly HashSet<X56Unit> _leftToDriver = [];
     private ModePosition? _mode;
     private bool _isOn, _isPaused, _isDisposed;
     private int _taps; // Changes when everything is released, so that a tap which was waiting to finish does nothing.
@@ -61,6 +62,16 @@ public sealed class MappingEngine : IDisposable
         {
             ReleaseAll();
             _byMode = next;
+        }
+    }
+
+    /// <summary>Says whether the OpenX56 driver presses that half's keys, so that they aren't pressed twice.</summary>
+    public void LeaveToDriver(X56Unit unit, bool isLeft)
+    {
+        lock (_gate)
+        {
+            if (!(isLeft ? _leftToDriver.Add(unit) : _leftToDriver.Remove(unit)) || !isLeft) return;
+            foreach (var held in _holding.Keys.Where(k => k.Unit == unit).ToList()) Release(held);
         }
     }
 
@@ -118,9 +129,9 @@ public sealed class MappingEngine : IDisposable
         }
     }
 
-    private void Press((X56Unit, string) control)
+    private void Press((X56Unit Unit, string) control)
     {
-        if (!IsSending || !_byMode.TryGetValue(_mode ?? ModePosition.M1, out var mappings) || !mappings.TryGetValue(control, out var mapping)) return;
+        if (!IsSending || _leftToDriver.Contains(control.Unit) || !_byMode.TryGetValue(_mode ?? ModePosition.M1, out var mappings) || !mappings.TryGetValue(control, out var mapping)) return;
         foreach (var key in mapping.Keys) KeyDown(key);
         StopRepeating(); // As on a keyboard, only the key pressed last repeats.
         if (mapping.Press == PressStyle.Hold)

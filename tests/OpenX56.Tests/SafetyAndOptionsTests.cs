@@ -38,7 +38,9 @@ public class SafetyAndOptionsTests
         var send = typeof(HidDevice).GetMethod("SendFeature", AllMembers)!;
         Assert.True(write.IsPrivate);
         Assert.True(send.IsPrivate);
-        Assert.Equal(["SendFeature"], Callers(write));
+        // SendMappings refuses any interface but the OpenX56 driver's, so nothing it sends reaches the X56.
+        Assert.Equal(["SendFeature", nameof(HidDevice.SendMappings)], Callers(write).Order());
+        Assert.Throws<ArgumentException>(() => HidDevice.SendMappings(new("", X56Unit.Stick, 0xFF00, 1, 64), []));
         Assert.Equal(["ChangeAxis", nameof(HidDevice.RequestAxis), nameof(HidDevice.SendColor), nameof(HidDevice.SendFinish)], Callers(send).Order());
 
         // Settings can only be changed through AxisChanger, which saves the old ones first.

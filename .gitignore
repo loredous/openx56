@@ -8,3 +8,4 @@ artifacts/
 site/
 .cache/
 .venv/
+*.pfx

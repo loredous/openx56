@@ -25,6 +25,9 @@ public sealed class InputFeed(X56Unit unit)
 
     public string Status => _status;
     public bool IsConnected => _isConnected;
+
+    /// <summary>The joystick, while connected through that driver. Otherwise null.</summary>
+    public HidInterface? Driver { get; private set; }
     public bool WasConnected { get; private set; }
     public int ReportCount => Volatile.Read(ref _reports);
 
@@ -34,7 +37,7 @@ public sealed class InputFeed(X56Unit unit)
         {
             try
             {
-                var device = HidDevice.FindX56().FirstOrDefault(d => d.IsJoystick && d.Unit == unit);
+                var device = HidDevice.FindX56().FirstOrDefault(d => d.Unit == unit && d.IsJoystick);
                 if (device is null) SetStatus("not found");
                 else await ReadAsync(device, cancel);
             }
@@ -52,6 +55,7 @@ public sealed class InputFeed(X56Unit unit)
         await using var stream = HidDevice.OpenForReading(device);
         WasConnected = true;
         _isConnected = true;
+        Driver = device.IsDriver ? device : null;
         SetStatus("connected");
         try
         {
@@ -61,7 +65,7 @@ public sealed class InputFeed(X56Unit unit)
             {
                 var length = await stream.ReadAsync(buffer, cancel);
                 if (length == 0) throw new IOException("disconnected");
-                var report = buffer[..length];
+                var report = device.IsDriver ? layout.FromDriver(buffer.AsSpan(0, length)) : buffer[..length];
                 var state = layout.Decode(report);
                 _latest = state;
                 Interlocked.Increment(ref _reports);

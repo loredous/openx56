@@ -62,6 +62,17 @@ public sealed record ReportLayout(
     public string DescribeButton(int button) =>
         ButtonNames[button - 1] is { } name ? $"Button {button} ({name})" : $"Button {button}";
 
+    // The OpenX56 driver's joystick reports have this ID. Then come the controls as games see them, and the X56's own report.
+    public const byte DriverReportId = 1;
+    public int DriverReportLength => 2 * ReportLength - 1;
+
+    /// <summary>Takes the X56's own report, with no buttons hidden, out of one from the OpenX56 driver.</summary>
+    public byte[] FromDriver(ReadOnlySpan<byte> report)
+    {
+        if (report.Length != DriverReportLength || report[0] != DriverReportId) throw new ArgumentException("That isn't one of the OpenX56 driver's reports.", nameof(report));
+        return [0, .. report[ReportLength..]];
+    }
+
     public ControllerState Decode(ReadOnlySpan<byte> report)
     {
         if (report.Length != ReportLength)

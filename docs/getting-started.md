@@ -2,40 +2,39 @@
 
 ## What you need
 
-- Windows 11
+- Windows 11 on an x64 PC
 - An X56 stick, throttle or both
-- Microsoft's [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for x64
 
 ## Install
 
-1. Download the zip file from the [latest release](https://github.com/loredous/openx56/releases/latest).
-2. Extract it to a folder of your choice, such as `OpenX56` in your user folder.
-3. Start `OpenX56.App.exe` from that folder.
+1. Download `OpenX56-Setup` from the [latest release](https://github.com/loredous/openx56/releases/latest).
+2. [Check the download](#check-the-download), then run it.
+3. Choose whether to install the [driver](driver/index.md) too. It's optional, and you can add it later by running the installer again.
 
-There's no installer. The app adds no driver or service, and doesn't start with Windows.
+OpenX56 doesn't start with Windows. The installer includes everything it needs, and downloads nothing.
 
-### Check the signature
+### Check the download
 
-!!! note "The first releases aren't signed by SignPath"
+!!! note "Windows will probably warn you"
 
-    Until [SignPath approves OpenX56](code-signing.md), the signer is **OpenX56 (self-signed)**. Windows doesn't trust that certificate and may warn
-    about an unknown publisher. Anyone could make a certificate with the same name, so check the zip file instead. This command's result
-    should match the SHA-256 on the release page:
+    Until [SignPath approves OpenX56](code-signing.md), releases have OpenX56's own certificate, **OpenX56 (self-signed)**. Windows doesn't trust it, so it may
+    warn about an unknown publisher. Anyone could make a certificate with the same name, so check the file itself before you continue.
 
-    ```powershell
-    Get-FileHash .\OpenX56-0.1.0.zip
-    ```
+In the folder with the download, run this. The result should match the SHA-256 on the release page:
 
-Once SignPath signs releases, you can check that a file is genuine:
+```powershell
+Get-FileHash .\OpenX56-Setup-*.exe
+```
 
-1. Right-click `OpenX56.App.exe` and choose **Properties**, then **Digital Signatures**.
-2. The signer should be **SignPath Foundation**. Select it and choose **Details**, which should say that the signature is OK.
-
-If the tab is missing or the signer is different, don't run the file. Download it again from the release page.
-
-Windows can still show a SmartScreen warning for a new release that few people have downloaded. Check the signature before you continue.
+Once SignPath signs releases, you can check that a file is genuine another way: right-click it and choose **Properties**, then
+**Digital Signatures**. The signer should be **SignPath Foundation**.
 
 The [code signing policy](code-signing.md) explains how releases are signed.
+
+### Without the installer
+
+The release also has a zip file with only the app. It needs Microsoft's
+[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for x64. Extract it to a folder and start `OpenX56.App.exe`.
 
 ### Run it from the source code
 
@@ -43,8 +42,9 @@ You can also [build OpenX56 yourself](contributing/building.md). Your own build 
 
 ## Update
 
-1. Close OpenX56.
-2. Delete the files in its folder, then extract the new release there.
+Download the new installer and run it. If you use the driver, keep it chosen, because the app and driver have to be from the same release.
+
+If you use the zip file, delete the old files first, then extract the new ones.
 
 Your presets, profiles and backups are kept in `Documents\OpenX56`, so updating doesn't touch them. OpenX56 doesn't check for updates itself.
 
@@ -72,5 +72,5 @@ To back up or move your setup, copy the folder.
 ## Remove OpenX56
 
 1. If you want different lighting or axis settings, change them first. They're stored in the X56 itself, so they stay as you left them.
-2. Close OpenX56 and delete its folder.
+2. Uninstall OpenX56 in **Settings**, under **Apps**, then **Installed apps**. That removes the driver too. If you used the zip file, delete its folder instead.
 3. Delete `Documents\OpenX56` too, if you don't want to keep your presets, profiles and backups.
